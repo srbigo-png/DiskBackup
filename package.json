@@ -1,0 +1,60 @@
+{
+  "name": "diskbackup",
+  "productName": "DiskBackup",
+  "version": "0.2.1",
+  "private": true,
+  "description": "גיבוי משלים - סריקה, השוואה וגיבוי רק של מה שחסר או שונה בדיסק החיצוני",
+  "author": "DiskBackup",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "icon": "node scripts/make-icon.js",
+    "dist": "node scripts/dist.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.diskbackup.app",
+    "productName": "DiskBackup",
+    "electronDist": "node_modules/electron/dist",
+    "copyright": "גיבוי משלים",
+    "directories": {
+      "output": "out/dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "package.json",
+      "src/**/*",
+      "assets/icon.png"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "legalTrademarks": "גיבוי משלים"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "he_IL"
+      ],
+      "language": "1037",
+      "shortcutName": "גיבוי משלים",
+      "uninstallDisplayName": "גיבוי משלים",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "DiskBackup-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "DiskBackup-Portable-${version}.${ext}"
+    }
+  }
+}

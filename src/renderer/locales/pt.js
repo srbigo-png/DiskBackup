@@ -4,7 +4,7 @@ I18N.pt = {
   locale: 'pt-BR',
   name: 'Português',
 
-  appName: 'DiskBackup',
+  appName: 'TopUp Backup',
   tagline: 'Verifica, compara e faz backup no disco externo apenas do que está faltando ou foi alterado',
   upgrade: 'Atualizar para a versão completa',
   upgradePrice: (p) => `Atualizar para a versão completa · ${p}`,
@@ -127,7 +127,7 @@ I18N.pt = {
   openFolder: 'Abrir a pasta',
   failed: (n) => `${N(n)} ${pl(n, { one: 'arquivo falhou', other: 'arquivos falharam' })}:`,
   rescan: 'Verificar novamente para garantir que tudo foi copiado',
-  logHeader: 'Registro de backup do DiskBackup. Cada linha: data e hora, ação, arquivo, tamanho em bytes.',
+  logHeader: 'Registro de backup do TopUp Backup. Cada linha: data e hora, ação, arquivo, tamanho em bytes.',
   logCopied: 'Copiado',
   logReplaced: 'Substituído (versão anterior mantida)',
   logError: 'Não foi possível gravar o registro de backup no disco:',

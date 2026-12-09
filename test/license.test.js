@@ -63,3 +63,16 @@ test('buying is not possible outside a test build until the Store is connected',
   assert.notStrictEqual(lic.status().state, 'purchased');
   fs.rmSync(d, { recursive: true, force: true });
 });
+
+test('the owner build is always the full version: no trial, no limit, no purchase or test buttons', () => {
+  let t = Date.UTC(2026, 11, 9);
+  const lic = makeLicense({ dir: dir(), isOwnerBuild: true, now: () => t });
+  lic.touch();
+  t += 400 * DAY;
+  const st = lic.status();
+  assert.strictEqual(st.full, true);
+  assert.strictEqual(st.state, 'purchased');
+  assert.strictEqual(st.owner, true);
+  assert.strictEqual(st.testBuild, false);
+  assert.strictEqual(lic.overLimit(Array.from({ length: FREE_MAX_FILES + 1 }, () => ({ size: 1 }))), false);
+});

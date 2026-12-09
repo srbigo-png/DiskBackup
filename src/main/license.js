@@ -13,6 +13,10 @@
 // `npm run dist -- --test`, or when running from the source) the purchase is simulated, so the
 // lock can be tried in the virtual machine. In any other build there is no purchase until the
 // Microsoft Store add-on is connected: the button says so, and nothing opens.
+//
+// Owner build (the creator's own computer, `npm run dist -- --owner`, an "owner.flag" file in the
+// resources): always the full version, no trial, no purchase, no test buttons. It is never distributed;
+// everyone else gets the app from the Store.
 
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +27,7 @@ const FREE_MAX_BYTES = 10 * 1024 ** 3; // 10 GB
 const PRICE_USD = 6; // shown in the window in the local number format; the Store shows the real local price
 const DAY = 24 * 60 * 60 * 1000;
 
-function makeLicense({ dir, isTestBuild = false, now = () => Date.now() }) {
+function makeLicense({ dir, isTestBuild = false, isOwnerBuild = false, now = () => Date.now() }) {
   const file = path.join(dir, 'license.json');
 
   function load() {
@@ -59,6 +63,7 @@ function makeLicense({ dir, isTestBuild = false, now = () => Date.now() }) {
   function status() {
     const s = load();
     const base = { trialDays: TRIAL_DAYS, maxFiles: FREE_MAX_FILES, maxBytes: FREE_MAX_BYTES, priceUsd: PRICE_USD, testBuild: isTestBuild };
+    if (isOwnerBuild) return { ...base, testBuild: false, state: 'purchased', full: true, daysLeft: null, owner: true };
     if (s.purchased) return { ...base, state: 'purchased', full: true, daysLeft: null };
     if (s.first == null) return { ...base, state: 'trial', full: true, daysLeft: TRIAL_DAYS };
     const latest = Math.max(now(), s.last ?? 0);

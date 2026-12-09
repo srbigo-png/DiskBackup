@@ -4,7 +4,7 @@ I18N.it = {
   locale: 'it-IT',
   name: 'Italiano',
 
-  appName: 'DiskBackup',
+  appName: 'TopUp Backup',
   tagline: 'Analizza, confronta e copia sul disco esterno solo ciò che manca o è cambiato',
   upgrade: 'Passa alla versione completa',
   upgradePrice: (p) => `Passa alla versione completa · ${p}`,
@@ -127,7 +127,7 @@ I18N.it = {
   openFolder: 'Apri la cartella',
   failed: (n) => `${N(n)} ${pl(n, { one: 'file non riuscito', other: 'file non riusciti' })}:`,
   rescan: 'Analizza di nuovo per verificare che tutto sia stato copiato',
-  logHeader: 'Registro dei backup di DiskBackup. Ogni riga: data e ora, azione, file, dimensione in byte.',
+  logHeader: 'Registro dei backup di TopUp Backup. Ogni riga: data e ora, azione, file, dimensione in byte.',
   logCopied: 'Copiato',
   logReplaced: 'Sostituito (versione precedente conservata)',
   logError: 'Impossibile scrivere il registro dei backup sul disco:',

@@ -4,7 +4,7 @@ I18N.fr = {
   locale: 'fr-FR',
   name: 'Français',
 
-  appName: 'DiskBackup',
+  appName: 'TopUp Backup',
   tagline: 'Analyse, compare et sauvegarde sur votre disque externe uniquement ce qui manque ou a changé',
   upgrade: 'Passer à la version complète',
   upgradePrice: (p) => `Passer à la version complète · ${p}`,
@@ -127,7 +127,7 @@ I18N.fr = {
   openFolder: 'Ouvrir le dossier',
   failed: (n) => `Échec pour ${N(n)} ${pl(n, { one: 'fichier', other: 'fichiers' })} :`,
   rescan: 'Analyser à nouveau pour vérifier que tout est sauvegardé',
-  logHeader: 'Journal de sauvegarde DiskBackup. Chaque ligne : date et heure, action, fichier, taille en octets.',
+  logHeader: 'Journal de sauvegarde TopUp Backup. Chaque ligne : date et heure, action, fichier, taille en octets.',
   logCopied: 'Copié',
   logReplaced: 'Remplacé (version précédente conservée)',
   logError: `Impossible d'écrire le journal de sauvegarde sur le disque :`,

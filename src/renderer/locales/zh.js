@@ -4,7 +4,7 @@ I18N.zh = {
   locale: 'zh-CN',
   name: '简体中文',
 
-  appName: 'DiskBackup',
+  appName: 'TopUp Backup',
   tagline: '扫描、比较，并只将缺失或已更改的文件备份到外部磁盘',
   upgrade: '升级到完整版',
   upgradePrice: (p) => `升级到完整版 · ${p}`,
@@ -127,7 +127,7 @@ I18N.zh = {
   openFolder: '打开文件夹',
   failed: (n) => `${N(n)} 个文件失败：`,
   rescan: '再次扫描以确认所有内容均已备份',
-  logHeader: 'DiskBackup 备份日志。每行：日期和时间、操作、文件、大小（字节）。',
+  logHeader: 'TopUp Backup 备份日志。每行：日期和时间、操作、文件、大小（字节）。',
   logCopied: '已复制',
   logReplaced: '已替换（已保留以前的版本）',
   logError: '无法在磁盘上写入备份日志：',

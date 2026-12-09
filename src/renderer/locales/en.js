@@ -4,7 +4,7 @@ I18N.en = {
   locale: 'en-US',
   name: 'English',
 
-  appName: 'DiskBackup',
+  appName: 'TopUp Backup',
   tagline: 'Scans, compares and backs up to your external disk only what is missing or changed',
   upgrade: 'Upgrade to the full version',
   upgradePrice: (p) => `Upgrade to the full version · ${p}`,
@@ -127,7 +127,7 @@ I18N.en = {
   openFolder: 'Open the folder',
   failed: (n) => `${N(n)} ${pl(n, { one: 'file', other: 'files' })} failed:`,
   rescan: 'Scan again to make sure everything is backed up',
-  logHeader: 'DiskBackup backup log. Each line: date and time, action, file, size in bytes.',
+  logHeader: 'TopUp Backup backup log. Each line: date and time, action, file, size in bytes.',
   logCopied: 'Copied',
   logReplaced: 'Replaced (previous version kept)',
   logError: 'Could not write the backup log on the disk:',

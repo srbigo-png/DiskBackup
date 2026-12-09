@@ -14,7 +14,7 @@ const VERSIONS_DIR = DISK_NAMES.he.versions; // default when no language is give
 // Backup log kept in the root of the disk folder: one line per copied file, readable in Notepad.
 const LOG_FILE = DISK_NAMES.he.log;
 // Log texts come from the interface language; these are the fallback.
-const LOG_TEXTS = { header: 'DiskBackup backup log. Each line: date and time, action, file, size in bytes.', copied: 'Copied', replaced: 'Replaced (previous version kept)' };
+const LOG_TEXTS = { header: 'TopUp Backup backup log. Each line: date and time, action, file, size in bytes.', copied: 'Copied', replaced: 'Replaced (previous version kept)' };
 
 // תיקיות מערכת שלא סורקים ולא מגבים.
 const SKIP_NAMES = new Set([

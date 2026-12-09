@@ -4,7 +4,7 @@ I18N.ja = {
   locale: 'ja-JP',
   name: '日本語',
 
-  appName: 'DiskBackup',
+  appName: 'TopUp Backup',
   tagline: 'スキャンして比較し、不足しているファイルや変更されたファイルだけを外付けディスクにバックアップします',
   upgrade: '完全版にアップグレード',
   upgradePrice: (p) => `完全版にアップグレード · ${p}`,
@@ -127,7 +127,7 @@ I18N.ja = {
   openFolder: 'フォルダーを開く',
   failed: (n) => `${N(n)} 個のファイルが失敗しました:`,
   rescan: 'もう一度スキャンして、すべてバックアップされたことを確認してください',
-  logHeader: 'DiskBackup バックアップ ログ。各行: 日時、操作、ファイル、サイズ (バイト)。',
+  logHeader: 'TopUp Backup バックアップ ログ。各行: 日時、操作、ファイル、サイズ (バイト)。',
   logCopied: 'コピー済み',
   logReplaced: '置き換え済み (以前のバージョンを保存)',
   logError: 'ディスクにバックアップ ログを書き込めませんでした:',

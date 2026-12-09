@@ -8,6 +8,10 @@ const { makeLicense } = require('./license');
 let win = null;
 let license = null;
 
+// The owner build (the creator's computer) has "owner.flag" in its resources: always the full version.
+function isOwnerBuild() {
+  return app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'owner.flag'));
+}
 // A test build has "test-build.flag" in its resources (npm run dist -- --test); running from the source counts too.
 function isTestBuild() {
   return !app.isPackaged || fs.existsSync(path.join(process.resourcesPath, 'test-build.flag'));
@@ -37,7 +41,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  license = makeLicense({ dir: app.getPath('userData'), isTestBuild: isTestBuild() });
+  license = makeLicense({ dir: app.getPath('userData'), isTestBuild: isTestBuild() && !isOwnerBuild(), isOwnerBuild: isOwnerBuild() });
   license.touch();
   createWindow();
 });

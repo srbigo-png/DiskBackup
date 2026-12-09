@@ -4,7 +4,7 @@ I18N.ko = {
   locale: 'ko-KR',
   name: '한국어',
 
-  appName: 'DiskBackup',
+  appName: 'TopUp Backup',
   tagline: '스캔하고 비교하여 없거나 변경된 파일만 외장 디스크에 백업합니다',
   upgrade: '정식 버전으로 업그레이드',
   upgradePrice: (p) => `정식 버전으로 업그레이드 · ${p}`,
@@ -127,7 +127,7 @@ I18N.ko = {
   openFolder: '폴더 열기',
   failed: (n) => `${N(n)}개 파일 실패:`,
   rescan: '다시 스캔하여 모두 백업되었는지 확인하세요',
-  logHeader: 'DiskBackup 백업 로그. 각 줄: 날짜 및 시간, 작업, 파일, 크기(바이트).',
+  logHeader: 'TopUp Backup 백업 로그. 각 줄: 날짜 및 시간, 작업, 파일, 크기(바이트).',
   logCopied: '복사됨',
   logReplaced: '교체됨 (이전 버전 보관)',
   logError: '디스크에 백업 로그를 기록할 수 없습니다:',

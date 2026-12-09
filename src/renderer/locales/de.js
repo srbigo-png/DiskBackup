@@ -4,7 +4,7 @@ I18N.de = {
   locale: 'de-DE',
   name: 'Deutsch',
 
-  appName: 'DiskBackup',
+  appName: 'TopUp Backup',
   tagline: 'Durchsucht, vergleicht und sichert auf Ihren externen Datenträger nur, was fehlt oder sich geändert hat',
   upgrade: 'Auf Vollversion upgraden',
   upgradePrice: (p) => `Auf Vollversion upgraden · ${p}`,
@@ -127,7 +127,7 @@ I18N.de = {
   openFolder: 'Ordner öffnen',
   failed: (n) => `${N(n)} ${pl(n, { one: 'Datei', other: 'Dateien' })} fehlgeschlagen:`,
   rescan: 'Erneut scannen, um sicherzustellen, dass alles gesichert ist',
-  logHeader: 'DiskBackup-Sicherungsprotokoll. Jede Zeile: Datum und Uhrzeit, Aktion, Datei, Größe in Bytes.',
+  logHeader: 'TopUp Backup-Sicherungsprotokoll. Jede Zeile: Datum und Uhrzeit, Aktion, Datei, Größe in Bytes.',
   logCopied: 'Kopiert',
   logReplaced: 'Ersetzt (vorherige Version aufbewahrt)',
   logError: 'Das Sicherungsprotokoll konnte nicht auf den Datenträger geschrieben werden:',

@@ -10,7 +10,9 @@
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
     "icon": "node scripts/make-icon.js",
-    "dist": "node scripts/dist.js"
+    "dist": "node scripts/dist.js",
+    "store-assets": "node scripts/make-store-assets.js",
+    "store": "node scripts/store.js"
   },
   "engines": {
     "node": ">=20"
@@ -55,6 +57,16 @@
     },
     "portable": {
       "artifactName": "DiskBackup-Portable-${version}.${ext}"
+    },
+    "appx": {
+      "applicationId": "DiskBackup",
+      "displayName": "גיבוי משלים",
+      "languages": [
+        "he-IL"
+      ],
+      "backgroundColor": "transparent",
+      "showNameOnTiles": true,
+      "artifactName": "DiskBackup-Store-${version}.${ext}"
     }
   }
 }

@@ -129,3 +129,21 @@ test('קבצי מערכת (desktop.ini, Thumbs.db) לא נסרקים, לא מו�
 
   fs.rmSync(WORK, { recursive: true, force: true });
 });
+
+test('free version (noReplace): an existing file on the disk is never touched', async () => {
+  fs.rmSync(WORK, { recursive: true, force: true });
+  const src = path.join(WORK, 'src');
+  const dst = path.join(WORK, 'dst');
+  write(path.join(src, 'new.txt'), 'new');
+  write(path.join(src, 'same-name.txt'), 'changed in the source');
+  write(path.join(dst, 'same-name.txt'), 'old on the disk');
+
+  // even if a changed file arrives without targetRel, it must not replace the one on the disk
+  const r = await backup(src, dst, [{ rel: 'new.txt', size: 3 }, { rel: 'same-name.txt', size: 21 }], { noReplace: true });
+  assert.strictEqual(r.copied, 1);
+  assert.strictEqual(r.failed.length, 1);
+  assert.strictEqual(fs.readFileSync(path.join(dst, 'same-name.txt'), 'utf8'), 'old on the disk');
+  assert.strictEqual(fs.existsSync(path.join(dst, VERSIONS_DIR)), false);
+
+  fs.rmSync(WORK, { recursive: true, force: true });
+});

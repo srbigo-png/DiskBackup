@@ -349,3 +349,17 @@ input[type=checkbox]:disabled { opacity: .35; cursor: default; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(20,70,110,.18); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(43,134,207,.45); }
+
+/* ---------- free / full version ---------- */
+.lic { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; }
+.lic-text { font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: var(--muted); }
+.lic.trial .lic-text { color: #1f6fb8; }
+.lic.purchased .lic-text { color: #1d7a46; }
+.tab.locked { opacity: 0.75; }
+.locked-panel { text-align: center; }
+.locked-panel .lock-ico { font-size: 34px; margin: 6px 0 0; }
+#lockedNote { color: #8a5a00; }
+.compare-plans { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 13px; }
+.compare-plans th, .compare-plans td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: center; }
+.compare-plans th:first-child, .compare-plans td:first-child { text-align: right; }
+.compare-plans th { color: var(--muted); font-weight: 600; }

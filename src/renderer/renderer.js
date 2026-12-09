@@ -20,7 +20,12 @@ const state = {
   tfilter: 'all',        // 'all' | 'only' (only files that are not in the source)
   tdate: 'all',          // 'all' | 'today' | '7' | '30': when the file was written to the disk
   tlog: new Map(),       // key -> { at, action } from the backup log on the disk
+  lic: null,             // license status from the main process (trial / free / purchased)
 };
+// full version: the trial or bought. Until the status arrives, treat it as full (nothing is locked by mistake).
+const full = () => !state.lic || state.lic.full;
+// a row can be checked for backup: not up to date, and in the free version not a changed file (never replaced)
+const canCheck = (it) => it.status !== 'same' && !it.locked;
 const AUTO_OPEN_LIMIT = 20000; // above this many files, start with all folders closed
 // Sort names like File Explorer: "2" before "10". One collator is much faster than localeCompare.
 const COLLATOR = new Intl.Collator('he', { numeric: true, sensitivity: 'base' });
@@ -219,6 +224,7 @@ async function loadSource() {
   const [saved, res] = await Promise.all([api.getExcluded(state.source), api.listSource(state.source)]);
   showProgress(false);
   state.running = false;
+  if (res.locked) { render(); return; }
   if (res.cancelled) { notice('הקריאה בוטלה.', 'warn'); render(); return; }
   if (res.error) { notice(esc(res.error), 'error'); render(); return; }
   state.excluded = new Set(saved || []);
@@ -377,6 +383,7 @@ async function loadTarget() {
   const log = await api.readLog(state.target);
   showProgress(false);
   state.running = false;
+  if (res.locked) { render(); return; }
   if (res.cancelled) { notice('הקריאה בוטלה.', 'warn'); render(); return; }
   if (res.error) { notice(esc(res.error), 'error'); render(); return; }
   setTargetLog(log);
@@ -424,6 +431,7 @@ async function pick(which) {
   $(which === 'source' ? 'sourcePath' : 'targetPath').textContent = dir;
   $(which === 'source' ? 'sourcePath' : 'targetPath').title = dir;
   state.result = null;
+  if (!full()) { state.tab = 'compare'; render(); return; }
   if (which === 'source') {
     state.tree = null;
     state.tab = 'source';
@@ -438,7 +446,7 @@ async function pick(which) {
 
 function selected() {
   if (!state.result) return [];
-  return state.result.items.filter((it) => it.status !== 'same' && it.checked);
+  return state.result.items.filter((it) => canCheck(it) && it.checked);
 }
 
 function visibleItems() {
@@ -451,7 +459,8 @@ function render() {
   const r = state.result;
   const hasSource = !!state.tree;
   const hasTarget = !!state.ttree;
-  const anything = hasSource || hasTarget || !!r;
+  const anything = hasSource || hasTarget || !!r || !!state.source || !!state.target;
+  const lockedTab = !full() && (state.tab === 'source' || state.tab === 'target');
   $('empty').hidden = anything;
   $('tabs').hidden = !anything;
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === state.tab));
@@ -462,9 +471,12 @@ function render() {
   $('pTargetEmpty').hidden = state.tab !== 'target' || hasTarget || !anything;
   $('pCompare').hidden = !r || state.tab !== 'compare';
   $('pCompareEmpty').hidden = !!r || state.tab !== 'compare' || !anything;
+  $('pLocked').hidden = !lockedTab || !anything;
+  if (lockedTab) { $('pSource').hidden = $('pSourceEmpty').hidden = $('pTarget').hidden = $('pTargetEmpty').hidden = true; }
+  document.querySelectorAll('.tab[data-tab="source"], .tab[data-tab="target"]').forEach((t) => t.classList.toggle('locked', !full()));
   updateButtons();
-  $('cSource').textContent = hasSource ? fmtNum(state.tree.fileCount) : '–';
-  $('cTarget').textContent = hasTarget ? fmtNum(state.ttree.fileCount) : '–';
+  $('cSource').textContent = !full() ? '🔒' : hasSource ? fmtNum(state.tree.fileCount) : '–';
+  $('cTarget').textContent = !full() ? '🔒' : hasTarget ? fmtNum(state.ttree.fileCount) : '–';
   $('cCompare').textContent = r ? fmtNum(r.summary.missing + r.summary.changed) : '–';
   // draw only the visible tab: trees of a big disk are expensive to build as HTML
   if (state.tab === 'source' && hasSource) renderTree();
@@ -483,7 +495,7 @@ function render() {
   const items = visibleItems();
   const shown = items.slice(0, MAX_ROWS);
   const rows = shown.map((it, i) => {
-    const checkable = it.status !== 'same';
+    const checkable = canCheck(it);
     return `<tr class="${it.status}">
       <td class="c-check">${checkable ? `<input type="checkbox" data-i="${i}" ${it.checked ? 'checked' : ''}>` : ''}</td>
       <td><span class="badge ${it.status}">${STATUS_LABEL[it.status]}</span>${it.reason && it.reason !== STATUS_LABEL[it.status] ? `<span class="reason">${esc(it.reason)}</span>` : ''}</td>
@@ -503,9 +515,15 @@ function render() {
   const sel = selected();
   let info = `${fmtNum(sel.length)} קבצים מסומנים לגיבוי (${fmtBytes(selBytes)})`;
   if (items.length > MAX_ROWS) info += ` · מוצגים ${fmtNum(MAX_ROWS)} הראשונים מתוך ${fmtNum(items.length)}`;
+  if (!full()) info += ` · בגרסה החינמית: עד ${fmtNum(state.lic.maxFiles)} קבצים או ${fmtBytes(state.lic.maxBytes)} בכל גיבוי`;
   $('listInfo').textContent = info;
+  const lockedCount = r.items.filter((it) => it.locked).length;
+  $('lockedNote').hidden = !lockedCount;
+  $('lockedNote').innerHTML = lockedCount
+    ? `${fmtNum(lockedCount)} קבצים השתנו במקור. בגרסה החינמית מגבים רק קבצים חסרים, ולא מחליפים ולא מוחקים שום קובץ בדיסק. <span class="link" data-upgrade="1">בגרסה המלאה</span> הם מוחלפים והגרסה הקודמת נשמרת.`
+    : '';
 
-  const checkable = items.filter((it) => it.status !== 'same');
+  const checkable = items.filter(canCheck);
   $('checkAll').disabled = checkable.length === 0;
   $('checkAll').checked = checkable.length > 0 && checkable.every((it) => it.checked);
 
@@ -533,7 +551,11 @@ async function scan() {
   if (res.sourceFiles) setTree(res.sourceFiles);
   if (res.targetFiles) setTargetTree(res.targetFiles);
 
-  res.items.forEach((it) => { it.checked = it.status !== 'same'; });
+  res.items.forEach((it) => {
+    it.locked = !full() && it.status === 'changed';
+    if (it.locked) it.reason = 'מוחלף רק בגרסה המלאה';
+    it.checked = canCheck(it);
+  });
   state.result = res;
   state.filter = res.summary.missing + res.summary.changed > 0 ? 'todo' : 'same';
   state.tab = 'compare';
@@ -557,8 +579,27 @@ async function scan() {
 }
 
 async function doBackup() {
-  const items = selected().map(({ rel, size, targetRel }) => ({ rel, size, targetRel }));
+  let items = selected().map(({ rel, size, targetRel }) => ({ rel, size, targetRel }));
   if (!items.length) return;
+  if (!full()) {
+    const { maxFiles, maxBytes } = state.lic;
+    const total = items.reduce((a, it) => a + it.size, 0);
+    if (items.length > maxFiles || total > maxBytes) {
+      const part = [];
+      let b = 0;
+      for (const it of items) {
+        if (part.length >= maxFiles || b + it.size > maxBytes) break;
+        part.push(it);
+        b += it.size;
+      }
+      const body = `סימנת <b>${fmtNum(items.length)}</b> קבצים (<b>${fmtBytes(total)}</b>). בגרסה החינמית אפשר לגבות עד ${fmtNum(maxFiles)} קבצים או ${fmtBytes(maxBytes)} בכל פעם.` +
+        `<span class="muted">אפשר לגבות עכשיו את ${fmtNum(part.length)} הראשונים ולהמשיך בגיבוי הבא, או לשדרג לגרסה המלאה (${esc(state.lic.price)}, תשלום אחד) ולגבות הכול בבת אחת.</span>`;
+      const choice = await ask('מעבר לגבול של הגרסה החינמית', body, 'שדרוג לגרסה המלאה', part.length ? `גבה ${fmtNum(part.length)} קבצים` : '');
+      if (choice === true) { upgrade(); return; }
+      if (choice !== 'alt') return;
+      items = part;
+    }
+  }
   const bytes = items.reduce((a, it) => a + it.size, 0);
   const free = state.result.freeBytes;
   if (free != null && bytes > free) {
@@ -579,7 +620,11 @@ async function doBackup() {
   showProgress(false);
   state.running = false;
 
-  if (res.error) { notice(esc(res.error), 'error'); render(); return; }
+  if (res.error) {
+    notice(esc(res.error) + (res.code ? ' <span class="link" data-upgrade="1">שדרוג לגרסה המלאה</span>' : ''), 'error');
+    render();
+    return;
+  }
 
   const parts = [];
   parts.push(res.cancelled ? '<b>הגיבוי הופסק.</b> ' : '<b>הגיבוי הסתיים.</b> ');
@@ -620,21 +665,24 @@ async function doBackup() {
 }
 
 // styled confirm dialog instead of window.confirm
-function ask(title, html, okText = 'אישור') {
+function ask(title, html, okText = 'אישור', altText = '') {
   return new Promise((resolve) => {
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = html;
     $('modalOk').textContent = okText;
+    $('modalAlt').textContent = altText;
+    $('modalAlt').hidden = !altText;
     $('modal').hidden = false;
     $('modalOk').focus();
     const done = (v) => {
       $('modal').hidden = true;
-      $('modalOk').onclick = $('modalCancel').onclick = null;
+      $('modalOk').onclick = $('modalCancel').onclick = $('modalAlt').onclick = null;
       document.removeEventListener('keydown', onKey);
       resolve(v);
     };
     const onKey = (e) => { if (e.key === 'Escape') done(false); };
     $('modalOk').onclick = () => done(true);
+    $('modalAlt').onclick = () => done('alt');
     $('modalCancel').onclick = () => done(false);
     document.addEventListener('keydown', onKey);
   });
@@ -665,7 +713,7 @@ $('scanBtn').addEventListener('click', scan);
 $('backupBtn').addEventListener('click', doBackup);
 $('cancelBtn').addEventListener('click', () => { api.cancel(); setProgress('מבטל…', null); });
 $('checkAll').addEventListener('change', (e) => {
-  visibleItems().forEach((it) => { if (it.status !== 'same') it.checked = e.target.checked; });
+  visibleItems().forEach((it) => { if (canCheck(it)) it.checked = e.target.checked; });
   render();
 });
 $('allOn').addEventListener('click', () => setChecked(state.tree, true));
@@ -678,6 +726,70 @@ $('notice').addEventListener('click', (e) => {
   const t = e.target;
   if (t.dataset.open) api.openFolder(t.dataset.open);
   if (t.dataset.rescan) scan();
+  if (t.dataset.upgrade) upgrade();
 });
+$('pLocked').addEventListener('click', (e) => { if (e.target.closest('[data-upgrade]')) upgrade(); });
+$('lockedNote').addEventListener('click', (e) => { if (e.target.dataset.upgrade) upgrade(); });
+$('upgradeBtn').addEventListener('click', upgrade);
+$('endTrialBtn').addEventListener('click', async () => {
+  const st = await api.endTrial();
+  if (!st) return;
+  state.lic = st;
+  // the free version: no file lists, changed files locked
+  state.tree = null;
+  state.ttree = null;
+  if (state.tab !== 'compare') state.tab = 'compare';
+  renderLicense();
+  notice('גרסת בדיקה: הניסיון הסתיים, ועכשיו פועלת הגרסה החינמית.', 'warn');
+  if (state.result) await scan(); else render();
+});
+
+/* ---------------- free / full version ---------------- */
+
+function renderLicense() {
+  const st = state.lic;
+  if (!st) return;
+  $('lic').hidden = false;
+  $('lic').className = `lic ${st.state}`;
+  if (st.state === 'purchased') $('licText').textContent = 'גרסה מלאה ✓';
+  else if (st.state === 'trial') $('licText').textContent = `גרסה מלאה · ניסיון חינם: עוד ${fmtNum(st.daysLeft)} ${st.daysLeft === 1 ? 'יום' : 'ימים'}`;
+  else $('licText').textContent = 'גרסה חינמית';
+  $('upgradeBtn').hidden = st.state === 'purchased';
+  $('upgradeBtn').textContent = `שדרוג לגרסה המלאה · ${st.price}`;
+  $('endTrialBtn').hidden = !st.testBuild || st.state === 'free';
+}
+
+async function upgrade() {
+  const st = state.lic;
+  if (!st || st.state === 'purchased') return;
+  const row = (name, free, paid) => `<tr><td>${name}</td><td>${free}</td><td>${paid}</td></tr>`;
+  const body = `<table class="compare-plans">
+      <tr><th></th><th>חינם</th><th>גרסה מלאה</th></tr>
+      ${row('סריקה והשוואה', '✔', '✔')}
+      ${row('גיבוי של קבצים חסרים', `עד ${fmtNum(st.maxFiles)} קבצים או ${fmtBytes(st.maxBytes)} בכל פעם`, 'בלי גבול')}
+      ${row('החלפת קבצים שהשתנו, עם שמירת הגרסה הקודמת', '—', '✔')}
+      ${row('רשימת הקבצים במקור ובדיסק, ובחירה מה לגבות', '—', '✔')}
+      ${row('יומן הגיבויים ותאריך הכתיבה לדיסק', '—', '✔')}
+    </table>
+    <span class="muted">${esc(st.price)}, תשלום אחד, בלי מנוי. הקנייה דרך החנות של מייקרוסופט.${st.testBuild ? ' <b>גרסת בדיקה: הקנייה מדומה ולא עולה כסף.</b>' : ''}</span>`;
+  if (!(await ask('גרסה מלאה', body, st.testBuild ? 'קנה (קנייה מדומה)' : `קנה · ${st.price}`))) return;
+  const res = await api.buy();
+  if (!res.ok) {
+    notice('הקנייה תיפתח כשהאפליקציה תפורסם בחנות של מייקרוסופט.', 'warn');
+    return;
+  }
+  state.lic = res.status;
+  renderLicense();
+  notice('<b>תודה! הגרסה המלאה פתוחה.</b>', 'ok');
+  // reload what the free version hid
+  if (state.source && state.target && state.result) await scan();
+  else {
+    if (state.source) await loadSource();
+    if (state.target) await loadTarget();
+  }
+  render();
+}
+
+api.licenseStatus().then((st) => { state.lic = st; renderLicense(); render(); });
 
 render();

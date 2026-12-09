@@ -3,8 +3,15 @@ const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme } = require('ele
 const path = require('path');
 const fs = require('fs');
 const engine = require('./engine');
+const { makeLicense } = require('./license');
 
 let win = null;
+let license = null;
+
+// A test build has "test-build.flag" in its resources (npm run dist -- --test); running from the source counts too.
+function isTestBuild() {
+  return !app.isPackaged || fs.existsSync(path.join(process.resourcesPath, 'test-build.flag'));
+}
 let cancelFlag = false;
 let busy = false;
 
@@ -29,7 +36,11 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  license = makeLicense({ dir: app.getPath('userData'), isTestBuild: isTestBuild() });
+  license.touch();
+  createWindow();
+});
 app.on('window-all-closed', () => app.quit());
 
 function send(channel, data) {
@@ -72,6 +83,7 @@ ipcMain.handle('set-excluded', (_e, { source, excluded }) => {
 // Lists all files in a folder: the source (for the selection tree) or the disk folder (read only).
 ipcMain.handle('list-source', async (_e, source) => {
   if (!source) return { error: 'יש לבחור תיקייה' };
+  if (!license.status().full) return { locked: true }; // the file lists are part of the full version
   if (busy) return { error: 'פעולה אחרת כבר רצה' };
   busy = true;
   cancelFlag = false;
@@ -100,6 +112,7 @@ ipcMain.handle('scan', async (_e, { source, target, excluded }) => {
       onProgress: (p) => send('scan-progress', p),
     });
     res.freeBytes = await engine.freeBytes(target);
+    if (!license.status().full) { delete res.sourceFiles; delete res.targetFiles; }
     return res;
   } catch (err) {
     return err.cancelled ? { cancelled: true } : { error: err.message };
@@ -112,10 +125,19 @@ ipcMain.handle('backup', async (_e, { source, target, items }) => {
   const bad = validate(source, target);
   if (bad) return { error: bad };
   if (busy) return { error: 'פעולה אחרת כבר רצה' };
+  // the free version only adds missing files: nothing on the disk is replaced or deleted
+  if (!license.status().full && items.some((it) => it.targetRel)) {
+    return { error: 'בגרסה החינמית מגבים רק קבצים חסרים. קובץ שהשתנה מוחלף רק בגרסה המלאה, שבה הגרסה הקודמת נשמרת.', code: 'REPLACE_LOCKED' };
+  }
+  if (license.overLimit(items)) {
+    const st = license.status();
+    return { error: `בגרסה החינמית אפשר לגבות עד ${st.maxFiles.toLocaleString('he-IL')} קבצים או 10 GB בכל פעם.`, code: 'LIMIT' };
+  }
   busy = true;
   cancelFlag = false;
   try {
     return await engine.backup(source, target, items, {
+      noReplace: !license.status().full,
       isCancelled: () => cancelFlag,
       onProgress: (p) => send('backup-progress', p),
     });
@@ -126,7 +148,16 @@ ipcMain.handle('backup', async (_e, { source, target, items }) => {
   }
 });
 
-ipcMain.handle('read-log', (_e, dir) => (dir ? engine.readBackupLog(dir) : []));
+// The log is always written on the disk (so the history is whole after upgrading), but read only in the full version.
+ipcMain.handle('read-log', (_e, dir) => (dir && license.status().full ? engine.readBackupLog(dir) : []));
+
+ipcMain.handle('license-status', () => license.status());
+ipcMain.handle('end-trial', () => (license.endTrial() ? license.status() : null));
+ipcMain.handle('buy', () => {
+  if (license.status().state === 'purchased') return { ok: true, status: license.status() };
+  if (!license.markPurchased()) return { ok: false, code: 'NO_STORE' };
+  return { ok: true, status: license.status() };
+});
 
 ipcMain.handle('cancel', () => { cancelFlag = true; });
 

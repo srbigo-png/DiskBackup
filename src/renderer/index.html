@@ -13,6 +13,11 @@
       <h1>גיבוי משלים</h1>
       <p>סורק, משווה ומגבה לדיסק החיצוני רק את מה שחסר או שונה</p>
     </div>
+    <div class="lic" id="lic" hidden>
+      <span class="lic-text" id="licText"></span>
+      <button class="btn small gold" id="upgradeBtn">שדרוג לגרסה המלאה</button>
+      <button class="btn small ghost" id="endTrialBtn" hidden title="קיים רק בגרסת בדיקה">בדיקה: סיים את הניסיון</button>
+    </div>
   </header>
 
   <section class="folders">
@@ -73,6 +78,14 @@
     <div class="scroll" id="tree"></div>
   </main>
 
+  <!-- the two file lists in the free version -->
+  <main class="card panel waiting locked-panel" id="pLocked" hidden>
+    <p class="lock-ico">🔒</p>
+    <p><b>רשימות הקבצים במקור ובדיסק הן חלק מהגרסה המלאה.</b></p>
+    <p class="muted">בגרסה החינמית לחץ <b>סרוק והשווה</b>: הקבצים החסרים בדיסק יופיעו בלשונית "השוואה".</p>
+    <p><button class="btn gold" data-upgrade="1">שדרוג לגרסה המלאה</button></p>
+  </main>
+
   <main class="card panel waiting" id="pSourceEmpty" hidden>
     <p><b>עוד לא נבחרה תיקיית מקור.</b></p>
     <p class="muted">לחץ <b>בחר…</b> ליד "מקור" כדי לראות את הקבצים שבה.</p>
@@ -84,7 +97,7 @@
       <button class="chip active" data-tf="all">הכול</button>
       <button class="chip" data-tf="only">רק בדיסק</button>
       <span class="chip-sep" aria-hidden="true"></span>
-      <span class="chip-label">נכתב לדיסק:</span>
+      <span class="chip-label" id="dateLabel">נכתב לדיסק:</span>
       <button class="chip active" data-td="all">תמיד</button>
       <button class="chip" data-td="today">היום</button>
       <button class="chip" data-td="7">7 ימים</button>
@@ -125,6 +138,7 @@
         <tbody id="rows"></tbody>
       </table>
     </div>
+    <div class="skipped" id="lockedNote" hidden></div>
     <div class="skipped" id="skipped" hidden></div>
   </main>
 
@@ -147,6 +161,7 @@
       <div class="modal-body" id="modalBody"></div>
       <div class="modal-actions">
         <button class="btn gold" id="modalOk">אישור</button>
+        <button class="btn" id="modalAlt" hidden></button>
         <button class="btn ghost" id="modalCancel">ביטול</button>
       </div>
     </div>

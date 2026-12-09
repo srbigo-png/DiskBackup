@@ -255,7 +255,8 @@ async function freeBytes(dir) {
  * קובץ שקיים בדיסק ומוחלף - הגרסה הקודמת עוברת ל"_גרסאות קודמות/<תאריך>/".
  * ההעתקה נעשית לקובץ זמני ורק בסוף מקבלת את השם האמיתי, כדי שניתוק באמצע לא ישאיר קובץ חצוי.
  */
-async function backup(source, target, items, { onProgress, isCancelled } = {}) {
+// noReplace (free version): a file that already exists on the disk is never touched.
+async function backup(source, target, items, { onProgress, isCancelled, noReplace } = {}) {
   const totalBytes = items.reduce((a, it) => a + it.size, 0);
   const versionsRoot = path.join(target, VERSIONS_DIR, stamp());
   const result = { copied: 0, copiedRels: [], versioned: 0, failed: [], bytes: 0, cancelled: false, versionsRoot: null };
@@ -271,6 +272,11 @@ async function backup(source, target, items, { onProgress, isCancelled } = {}) {
     const from = path.join(source, it.rel);
     const to = path.join(target, it.targetRel || it.rel);
     const partial = to + '.diskbackup-partial';
+    if (noReplace && fs.existsSync(to)) {
+      result.failed.push({ rel: it.rel, message: 'הקובץ כבר קיים בדיסק, והגרסה החינמית לא מחליפה קבצים' });
+      doneBytes += it.size;
+      continue;
+    }
     try {
       await fsp.mkdir(path.dirname(to), { recursive: true });
       await fsp.copyFile(from, partial);

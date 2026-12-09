@@ -48,6 +48,7 @@
 
   <nav class="tabs" id="tabs" hidden>
     <button class="tab active" data-tab="source">קבצים במקור <span class="count" id="cSource">0</span></button>
+    <button class="tab" data-tab="target">קבצים בדיסק <span class="count" id="cTarget">0</span></button>
     <button class="tab" data-tab="compare">השוואה <span class="count" id="cCompare">0</span></button>
   </nav>
 
@@ -72,7 +73,29 @@
     <div class="scroll" id="tree"></div>
   </main>
 
-  <!-- tab 2: compare result -->
+  <main class="card panel waiting" id="pSourceEmpty" hidden>
+    <p><b>עוד לא נבחרה תיקיית מקור.</b></p>
+    <p class="muted">לחץ <b>בחר…</b> ליד "מקור" כדי לראות את הקבצים שבה.</p>
+  </main>
+
+  <!-- tab 2: files in the disk folder, read only -->
+  <main class="card panel" id="pTarget" hidden>
+    <div class="panel-head">
+      <button class="chip active" data-tf="all">הכול</button>
+      <button class="chip" data-tf="only">רק בדיסק</button>
+      <button class="btn small" id="refreshTarget" title="קרא שוב את הקבצים שבתיקייה בדיסק">רענן</button>
+      <span class="info" id="targetInfo"></span>
+      <span class="note">קריאה בלבד · שום קובץ בדיסק לא נמחק</span>
+    </div>
+    <div class="scroll" id="ttree"></div>
+  </main>
+
+  <main class="card panel waiting" id="pTargetEmpty" hidden>
+    <p><b>עוד לא נבחרה תיקייה בדיסק.</b></p>
+    <p class="muted">לחץ <b>בחר…</b> ליד "יעד" כדי לראות את הקבצים שבדיסק.</p>
+  </main>
+
+  <!-- tab 3: compare result -->
   <main class="card panel" id="pCompare" hidden>
     <div class="summary">
       <button class="stat missing" data-filter="missing"><i></i><b id="sMissing">0</b><span>חסרים בדיסק</span></button>

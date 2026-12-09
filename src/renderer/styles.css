@@ -171,6 +171,13 @@ h1 {
 .name.dirname { font-family: inherit; font-weight: 600; }
 .meta { flex: none; width: 140px; color: var(--muted); font-size: 12px; text-align: left; }
 
+/* disk tree badges and filter chips */
+.tbadge { flex: none; font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; border: 1px solid; }
+.tbadge.both { color: #0f7a57; background: #e3f8ef; border-color: #b6ead3; }
+.tbadge.only { color: #7a4d00; background: #fff3dc; border-color: #f5d79a; }
+.chip { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 5px 14px; border-radius: 999px; border: 1px solid rgba(20,70,110,.15); background: #fff; color: var(--muted); }
+.chip.active { background: linear-gradient(180deg, #7cc4f5, #2b86cf); color: #fff; border-color: #2b86cf; box-shadow: 0 3px 8px -3px rgba(43,134,207,.7); }
+
 /* ---------- stats ---------- */
 .summary { display: flex; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); perspective: 900px; }
 .stat {

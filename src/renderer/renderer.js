@@ -15,7 +15,13 @@ const state = {
   tree: null,            // root node of the source tree
   excluded: new Set(),   // keys of unchecked files/folders (saved per source)
   open: new Set(),       // keys of expanded folders
+  ttree: null,           // root node of the disk (target) tree, read only
+  topen: new Set(),      // expanded folders in the disk tree
+  tfilter: 'all',        // 'all' | 'only' (only files that are not in the source)
 };
+const AUTO_OPEN_LIMIT = 20000; // above this many files, start with all folders closed
+// Sort names like File Explorer: "2" before "10". One collator is much faster than localeCompare.
+const COLLATOR = new Intl.Collator('he', { numeric: true, sensitivity: 'base' });
 
 const STATUS_LABEL = { missing: 'חסר בדיסק', changed: 'שונה', same: 'זהה' };
 
@@ -78,7 +84,7 @@ function buildTree(files) {
     if (!n.dir) return;
     const kids = [...n.children.values()];
     kids.forEach(finish);
-    kids.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name, 'he') : a.dir ? -1 : 1));
+    kids.sort((a, b) => (a.dir === b.dir ? COLLATOR.compare(a.name, b.name) : a.dir ? -1 : 1));
     n.kids = kids;
     n.fileCount = kids.reduce((a, k) => a + (k.dir ? k.fileCount : 1), 0);
     n.size = kids.reduce((a, k) => a + k.size, 0);
@@ -92,34 +98,45 @@ function eachFile(node, fn) {
   for (const k of node.kids) eachFile(k, fn);
 }
 
-// Count checked files under each folder in one pass (used for folder checkbox state).
+// Count checked files and their bytes under each folder in one pass (folder checkbox state + totals).
 function countChecked(root) {
   const on = new Map();
+  const bytes = new Map();
   (function walk(n, parentOff) {
     const off = parentOff || state.excluded.has(n.key);
-    if (!n.dir) { on.set(n.key, off ? 0 : 1); return; }
+    if (!n.dir) { on.set(n.key, off ? 0 : 1); bytes.set(n.key, off ? 0 : n.size); return; }
     let c = 0;
-    for (const k of n.kids) { walk(k, off); c += on.get(k.key); }
+    let b = 0;
+    for (const k of n.kids) { walk(k, off); c += on.get(k.key); b += bytes.get(k.key); }
     on.set(n.key, c);
+    bytes.set(n.key, b);
   })(root, false);
-  return on;
+  return { on, bytes };
 }
 
 // After a change, store the smallest set of keys: a fully unchecked folder is saved as the folder,
 // so files added to it later stay unchecked, and new files elsewhere are included.
+// Linear in the number of files, so it stays fast on very large trees.
 function setChecked(node, checked) {
   const off = new Set();
-  eachFile(state.tree, (f) => { if (isExcluded(f.key)) off.add(f.key); });
+  (function mark(n, parentOff) {
+    const o = parentOff || state.excluded.has(n.key);
+    if (!n.dir) { if (o) off.add(n.key); return; }
+    for (const k of n.kids) mark(k, o);
+  })(state.tree, false);
   eachFile(node, (f) => { if (checked) off.delete(f.key); else off.add(f.key); });
-  const keep = [...state.excluded].filter((k) => !state.tree.byKey.has(k)); // items not present now
-  const next = new Set(keep);
-  (function walk(n) {
+  const next = new Set([...state.excluded].filter((k) => !state.tree.byKey.has(k))); // items not present now
+  // returns true when every file under n is unchecked; otherwise adds the unchecked items under n
+  (function collect(n) {
+    const parts = [];
+    let all = true;
     for (const k of n.kids) {
-      if (!k.dir) { if (off.has(k.key)) next.add(k.key); continue; }
-      let all = true;
-      eachFile(k, (f) => { if (!off.has(f.key)) all = false; });
-      if (all) next.add(k.key); else walk(k);
+      if (!k.dir) { if (off.has(k.key)) parts.push(k.key); else all = false; continue; }
+      if (collect(k)) parts.push(k.key); else all = false;
     }
+    if (all && n !== state.tree) return true;
+    parts.forEach((p) => next.add(p));
+    return false;
   })(state.tree);
   state.excluded = next;
   api.setExcluded(state.source, [...next]);
@@ -141,7 +158,7 @@ function fileType(name) {
 function renderTree() {
   const root = state.tree;
   if (!root) return;
-  const on = countChecked(root);
+  const { on, bytes } = countChecked(root);
   const out = [];
   (function draw(n) {
     const kids = n.kids;
@@ -173,8 +190,7 @@ function renderTree() {
   $('tree').querySelectorAll('[data-mixed]').forEach((cb) => { cb.indeterminate = true; });
 
   const sel = on.get('');
-  let selBytes = 0;
-  eachFile(root, (f) => { if (!isExcluded(f.key)) selBytes += f.size; });
+  const selBytes = bytes.get('');
   $('sourceInfo').textContent = `נבחרו ${fmtNum(sel)} מתוך ${fmtNum(root.fileCount)} קבצים · ${fmtBytes(selBytes)}`;
   $('cSource').textContent = fmtNum(root.fileCount);
 }
@@ -214,10 +230,111 @@ async function loadSource() {
 function setTree(files) {
   const firstTime = !state.tree;
   state.tree = buildTree(files);
-  if (firstTime) {
-    // open the top-level folders so the user sees the structure
-    state.open = new Set(state.tree.kids.filter((k) => k.dir).map((k) => k.key));
+  if (firstTime) state.open = autoOpen(state.tree);
+  markTarget();
+}
+
+// Open the top-level folders so the user sees the structure, unless the tree is huge.
+function autoOpen(root) {
+  if (root.fileCount > AUTO_OPEN_LIMIT) return new Set();
+  return new Set(root.kids.filter((k) => k.dir).map((k) => k.key));
+}
+
+/* ---------------- disk (target) tree, read only ---------------- */
+
+function setTargetTree(files) {
+  const firstTime = !state.ttree;
+  state.ttree = buildTree(files);
+  if (firstTime) state.topen = autoOpen(state.ttree);
+  markTarget();
+}
+
+// For each disk file: is it also in the source? For each disk folder: how many files are only on the disk.
+function markTarget() {
+  const root = state.ttree;
+  if (!root) return;
+  const src = state.tree ? state.tree.byKey : null;
+  (function walk(n) {
+    if (!n.dir) {
+      const s = src && src.get(n.key);
+      n.inSource = !!(s && !s.dir);
+      return n.inSource ? 0 : 1;
+    }
+    let only = 0;
+    let onlyBytes = 0;
+    for (const k of n.kids) {
+      only += walk(k);
+      onlyBytes += k.dir ? k.onlyBytes : (k.inSource ? 0 : k.size);
+    }
+    n.only = only;
+    n.onlyBytes = onlyBytes;
+    return only;
+  })(root);
+}
+
+function renderTargetTree() {
+  const root = state.ttree;
+  if (!root) return;
+  const onlyMode = state.tfilter === 'only';
+  const out = [];
+  (function draw(n) {
+    const kids = onlyMode ? n.kids.filter((k) => (k.dir ? k.only > 0 : !k.inSource)) : n.kids;
+    const shown = kids.slice(0, MAX_CHILDREN);
+    for (const k of shown) {
+      const type = k.dir ? 'dir' : fileType(k.name);
+      const isOpen = state.topen.has(k.key);
+      let badge;
+      if (k.dir) badge = k.only ? `<span class="tbadge only">${fmtNum(k.only)} רק בדיסק</span>` : '<span class="tbadge both">הכול גם במקור</span>';
+      else badge = k.inSource ? '<span class="tbadge both">גם במקור</span>' : '<span class="tbadge only">רק בדיסק</span>';
+      out.push(`<div class="row" data-pad="${14 + (k.depth - 1) * 22}">
+        <span class="twisty ${k.dir ? (isOpen ? '' : 'closed') : 'none'}" data-t="${esc(k.key)}">▾</span>
+        <span class="ico ${type}">${k.dir ? '📁' : ICON[type]}</span>
+        <span class="name${k.dir ? ' dirname' : ''}">${esc(k.name)}</span>
+        ${badge}
+        <span class="meta">${k.dir ? `${fmtNum(k.fileCount)} קבצים · ` : ''}${fmtBytes(k.size)}</span>
+      </div>`);
+      if (k.dir && isOpen) draw(k);
+    }
+    if (kids.length > shown.length) {
+      out.push(`<div class="row more" data-pad="${14 + n.depth * 22}">ועוד ${fmtNum(kids.length - shown.length)} פריטים בתיקייה הזו</div>`);
+    }
+  })(root);
+  if (!out.length) out.push(`<div class="row more">${onlyMode ? 'אין בדיסק קבצים שלא נמצאים במקור.' : 'אין קבצים בתיקייה הזו בדיסק.'}</div>`);
+  $('ttree').innerHTML = out.join('');
+  $('ttree').querySelectorAll('[data-pad]').forEach((row) => { row.style.paddingRight = `${row.dataset.pad}px`; });
+
+  let info = `${fmtNum(root.fileCount)} קבצים בדיסק · ${fmtBytes(root.size)}`;
+  if (state.tree) info += ` · ${fmtNum(root.only)} מהם רק בדיסק (${fmtBytes(root.onlyBytes)})`;
+  $('targetInfo').textContent = info;
+  $('cTarget').textContent = fmtNum(root.fileCount);
+  document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c.dataset.tf === state.tfilter));
+}
+
+$('ttree').addEventListener('click', (e) => {
+  const t = e.target.closest('.twisty');
+  if (!t || t.classList.contains('none')) return;
+  const k = t.dataset.t;
+  if (state.topen.has(k)) state.topen.delete(k); else state.topen.add(k);
+  renderTargetTree();
+});
+document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => { state.tfilter = c.dataset.tf; renderTargetTree(); }));
+
+async function loadTarget() {
+  state.running = true;
+  notice('');
+  render();
+  showProgress(true);
+  setProgress('קורא את הקבצים בתיקייה שבדיסק…', null);
+  const res = await api.listFolder(state.target);
+  showProgress(false);
+  state.running = false;
+  if (res.cancelled) { notice('הקריאה בוטלה.', 'warn'); render(); return; }
+  if (res.error) { notice(esc(res.error), 'error'); render(); return; }
+  setTargetTree(res.files);
+  if (res.errors && res.errors.length) {
+    notice(`לא ניתן היה לקרוא ${fmtNum(res.errors.length)} פריטים בדיסק:<ul>${res.errors.slice(0, 50).map((er) => `<li dir="ltr">${esc(er.rel)} — ${esc(er.message)}</li>`).join('')}</ul>`, 'warn');
   }
+  render();
 }
 
 /* ---------------- common ---------------- */
@@ -228,6 +345,7 @@ function updateButtons() {
   $('pickTarget').disabled = state.running;
   $('backupBtn').disabled = state.running || selected().length === 0;
   ['allOn', 'allOff', 'refreshSource'].forEach((id) => { $(id).disabled = state.running || !state.tree; });
+  $('refreshTarget').disabled = state.running || !state.target;
 }
 
 function notice(html, kind = '') {
@@ -262,7 +380,10 @@ async function pick(which) {
     await loadSource();
     return;
   }
-  render();
+  state.ttree = null;
+  state.tfilter = 'all';
+  if (!state.tree) state.tab = 'target';
+  await loadTarget();
 }
 
 function selected() {
@@ -279,16 +400,26 @@ function visibleItems() {
 function render() {
   const r = state.result;
   const hasSource = !!state.tree;
-  $('empty').hidden = hasSource || !!r;
-  $('tabs').hidden = !hasSource && !r;
+  const hasTarget = !!state.ttree;
+  const anything = hasSource || hasTarget || !!r;
+  $('empty').hidden = anything;
+  $('tabs').hidden = !anything;
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === state.tab));
-  $('pSource').hidden = !hasSource || state.tab !== 'source';
+  $('pSource').hidden = state.tab !== 'source' || !anything;
+  $('pSourceEmpty').hidden = true;
+  if (state.tab === 'source' && !hasSource) { $('pSource').hidden = true; $('pSourceEmpty').hidden = !anything; }
+  $('pTarget').hidden = state.tab !== 'target' || !hasTarget;
+  $('pTargetEmpty').hidden = state.tab !== 'target' || hasTarget || !anything;
   $('pCompare').hidden = !r || state.tab !== 'compare';
-  $('pCompareEmpty').hidden = !!r || state.tab !== 'compare' || $('tabs').hidden;
+  $('pCompareEmpty').hidden = !!r || state.tab !== 'compare' || !anything;
   updateButtons();
-  if (hasSource) renderTree();
+  $('cSource').textContent = hasSource ? fmtNum(state.tree.fileCount) : '–';
+  $('cTarget').textContent = hasTarget ? fmtNum(state.ttree.fileCount) : '–';
   $('cCompare').textContent = r ? fmtNum(r.summary.missing + r.summary.changed) : '–';
-  if (!r) return;
+  // draw only the visible tab: trees of a big disk are expensive to build as HTML
+  if (state.tab === 'source' && hasSource) renderTree();
+  if (state.tab === 'target' && hasTarget) renderTargetTree();
+  if (!r || state.tab !== 'compare') return;
 
   const s = r.summary;
   $('sMissing').textContent = fmtNum(s.missing);
@@ -350,6 +481,7 @@ async function scan() {
 
   // the scan read the source again, so the tree shows files added since the last time
   if (res.sourceFiles) setTree(res.sourceFiles);
+  if (res.targetFiles) setTargetTree(res.targetFiles);
 
   res.items.forEach((it) => { it.checked = it.status !== 'same'; });
   state.result = res;
@@ -472,6 +604,7 @@ $('checkAll').addEventListener('change', (e) => {
 $('allOn').addEventListener('click', () => setChecked(state.tree, true));
 $('allOff').addEventListener('click', () => setChecked(state.tree, false));
 $('refreshSource').addEventListener('click', loadSource);
+$('refreshTarget').addEventListener('click', loadTarget);
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { state.tab = t.dataset.tab; render(); }));
 document.querySelectorAll('.stat').forEach((b) => b.addEventListener('click', () => { state.filter = b.dataset.filter; render(); }));
 $('notice').addEventListener('click', (e) => {

@@ -31,6 +31,9 @@ const SKIP_FILES = new Set([
 // FAT32/exFAT שומרים זמן בדיוק של 2 שניות, לכן הפרש קטן מזה נחשב זהה.
 const MTIME_TOLERANCE_MS = 2000;
 
+// How many files to stat at once while scanning a folder.
+const STAT_BATCH = 64;
+
 const STATUS = {
   MISSING: 'missing', // קיים במקור, חסר בדיסק
   CHANGED: 'changed', // קיים בשניהם, אבל זה לא אותו קובץ
@@ -58,7 +61,6 @@ async function listSource(source, { onFile, isCancelled } = {}) {
   const errors = [];
   const files = await walk(source, { onFile, isCancelled, errors });
   const list = [...files.values()].map(({ rel, size }) => ({ rel, size }));
-  list.sort((a, b) => a.rel.localeCompare(b.rel, 'he'));
   return { files: list, errors };
 }
 
@@ -80,6 +82,7 @@ async function walk(root, { onFile, isCancelled, errors } = {}) {
       if (errors) errors.push({ rel: relDir || '.', message: err.message });
       continue;
     }
+    const pending = [];
     for await (const ent of dir) {
       if (SKIP_NAMES.has(ent.name.toLowerCase())) continue;
       if (ent.name.endsWith('.diskbackup-partial')) continue;
@@ -89,14 +92,23 @@ async function walk(root, { onFile, isCancelled, errors } = {}) {
         stack.push(rel);
       } else if (ent.isFile()) {
         if (SKIP_FILES.has(ent.name.toLowerCase())) continue;
-        try {
-          const st = await fsp.stat(path.join(root, rel));
-          files.set(keyOf(rel), { rel, size: st.size, mtimeMs: st.mtimeMs });
-          if (onFile) onFile(files.size);
-        } catch (err) {
-          if (errors) errors.push({ rel, message: err.message });
-        }
+        pending.push(rel);
       }
+    }
+    // stat files of this folder in parallel batches: much faster on USB / network disks
+    for (let i = 0; i < pending.length; i += STAT_BATCH) {
+      if (isCancelled && isCancelled()) throw new CancelledError();
+      const batch = pending.slice(i, i + STAT_BATCH);
+      const stats = await Promise.allSettled(batch.map((rel) => fsp.stat(path.join(root, rel))));
+      stats.forEach((r, j) => {
+        const rel = batch[j];
+        if (r.status === 'fulfilled') {
+          files.set(keyOf(rel), { rel, size: r.value.size, mtimeMs: r.value.mtimeMs });
+          if (onFile) onFile(files.size);
+        } else if (errors) {
+          errors.push({ rel, message: r.reason.message });
+        }
+      });
     }
   }
   return files;
@@ -202,8 +214,9 @@ async function compare(source, target, { onProgress, isCancelled, excluded } = {
   for (const key of dst.keys()) if (!src.has(key)) onlyInTarget++;
 
   items.sort((a, b) => a.rel.localeCompare(b.rel, 'he'));
-  sourceFiles.sort((a, b) => a.rel.localeCompare(b.rel, 'he'));
-  return { source, target, items, errors, onlyInTarget, excludedCount, sourceFiles, summary: summarize(items) };
+  // every file on the disk side, for the "files on the disk" tab (the renderer sorts the trees)
+  const targetFiles = [...dst.values()].map(({ rel, size }) => ({ rel, size }));
+  return { source, target, items, errors, onlyInTarget, excludedCount, sourceFiles, targetFiles, summary: summarize(items) };
 }
 
 function summarize(items) {

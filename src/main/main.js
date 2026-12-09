@@ -69,8 +69,9 @@ ipcMain.handle('set-excluded', (_e, { source, excluded }) => {
   return true;
 });
 
+// Lists all files in a folder: the source (for the selection tree) or the disk folder (read only).
 ipcMain.handle('list-source', async (_e, source) => {
-  if (!source) return { error: 'יש לבחור תיקיית מקור' };
+  if (!source) return { error: 'יש לבחור תיקייה' };
   if (busy) return { error: 'פעולה אחרת כבר רצה' };
   busy = true;
   cancelFlag = false;

@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('api', {
   pickFolder: (title) => ipcRenderer.invoke('pick-folder', title),
   scan: (source, target, excluded) => ipcRenderer.invoke('scan', { source, target, excluded }),
   listSource: (source) => ipcRenderer.invoke('list-source', source),
+  listFolder: (dir) => ipcRenderer.invoke('list-source', dir),
   getExcluded: (source) => ipcRenderer.invoke('get-excluded', source),
   setExcluded: (source, excluded) => ipcRenderer.invoke('set-excluded', { source, excluded }),
   backup: (source, target, items) => ipcRenderer.invoke('backup', { source, target, items }),

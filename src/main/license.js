@@ -37,9 +37,10 @@ function makeLicense({ dir, isTestBuild = false, isOwnerBuild = false, now = () 
         first: Number.isFinite(raw.first) ? raw.first : null,
         last: Number.isFinite(raw.last) ? raw.last : null,
         purchased: raw.purchased === true,
+        store: raw.store === true, // the Store's last answer: the user owns the full-version add-on
       };
     } catch {
-      return { first: null, last: null, purchased: false };
+      return { first: null, last: null, purchased: false, store: false };
     }
   }
   function save(s) {
@@ -64,7 +65,7 @@ function makeLicense({ dir, isTestBuild = false, isOwnerBuild = false, now = () 
     const s = load();
     const base = { trialDays: TRIAL_DAYS, maxFiles: FREE_MAX_FILES, maxBytes: FREE_MAX_BYTES, priceUsd: PRICE_USD, testBuild: isTestBuild };
     if (isOwnerBuild) return { ...base, testBuild: false, state: 'purchased', full: true, daysLeft: null, owner: true };
-    if (s.purchased) return { ...base, state: 'purchased', full: true, daysLeft: null };
+    if (s.purchased || s.store) return { ...base, state: 'purchased', full: true, daysLeft: null };
     if (s.first == null) return { ...base, state: 'trial', full: true, daysLeft: TRIAL_DAYS };
     const latest = Math.max(now(), s.last ?? 0);
     const used = Math.floor(Math.max(0, latest - s.first) / DAY);
@@ -92,11 +93,20 @@ function makeLicense({ dir, isTestBuild = false, isOwnerBuild = false, now = () 
   function endTrial() {
     if (!isTestBuild) return false;
     const t = now();
-    save({ first: t - TRIAL_DAYS * DAY, last: t, purchased: false });
+    save({ first: t - TRIAL_DAYS * DAY, last: t, purchased: false, store: false });
     return true;
   }
 
-  return { touch, status, overLimit, markPurchased, endTrial };
+  /** The Store's answer (Store package only). Saved, so the full version stays open without internet. */
+  function setStoreLicense(active) {
+    const s = load();
+    if (s.store === active) return false;
+    s.store = active;
+    save(s);
+    return true;
+  }
+
+  return { touch, status, overLimit, markPurchased, endTrial, setStoreLicense };
 }
 
 module.exports = { makeLicense, TRIAL_DAYS, FREE_MAX_FILES, FREE_MAX_BYTES, PRICE_USD };

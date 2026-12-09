@@ -156,6 +156,7 @@ I18N.de = {
   buy: (p) => `Kaufen · ${p}`,
   buyTest: 'Kaufen (simuliert)',
   noStore: 'Der Kauf ist möglich, sobald die App im Microsoft Store veröffentlicht ist.',
+  storeOpened: 'Der Microsoft Store wurde geöffnet. Nach dem Kauf dort wird die Vollversion hier automatisch freigeschaltet.',
   thanksHtml: '<b>Vielen Dank! Die Vollversion ist freigeschaltet.</b>',
 
   errNEED_FOLDERS: 'Wählen Sie einen Quell- und einen Zielordner aus',

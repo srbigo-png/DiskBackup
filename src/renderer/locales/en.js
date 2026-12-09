@@ -156,6 +156,7 @@ I18N.en = {
   buy: (p) => `Buy · ${p}`,
   buyTest: 'Buy (simulated)',
   noStore: 'Buying opens once the app is published in the Microsoft Store.',
+  storeOpened: 'The Microsoft Store has opened. After you buy there, the full version unlocks here by itself.',
   thanksHtml: '<b>Thank you! The full version is unlocked.</b>',
 
   errNEED_FOLDERS: 'Choose a source folder and a destination folder',

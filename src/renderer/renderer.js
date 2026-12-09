@@ -839,14 +839,19 @@ async function upgrade() {
     <span class="muted">${esc(t('planNote', price()))}${st.testBuild ? ` <b>${t('planTestNote')}</b>` : ''}</span>`;
   if (!(await ask(t('planTitle'), body, st.testBuild ? t('buyTest') : t('buy', price())))) return;
   const res = await api.buy();
+  if (res.code === 'STORE_OPENED') { notice(t('storeOpened'), ''); return; }
   if (!res.ok) {
     notice(t('noStore'), 'warn');
     return;
   }
   state.lic = res.status;
+  await afterUpgrade();
+}
+
+// The full version just opened (simulated purchase, or the Store confirmed it): show what the free version hid.
+async function afterUpgrade() {
   renderLicense();
   notice(t('thanksHtml'), 'ok');
-  // reload what the free version hid
   if (state.source && state.target && state.result) await scan();
   else {
     if (state.source) await loadSource();
@@ -856,5 +861,12 @@ async function upgrade() {
 }
 
 api.licenseStatus().then((st) => { state.lic = st; renderLicense(); render(); });
+// The Store answered (after a purchase in the Store app, or at launch)
+api.onLicenseChanged((st) => {
+  const wasFull = state.lic && state.lic.state === 'purchased';
+  state.lic = st;
+  if (st.state === 'purchased' && !wasFull) afterUpgrade();
+  else { renderLicense(); render(); }
+});
 
 render();

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   licenseStatus: () => ipcRenderer.invoke('license-status'),
   buy: () => ipcRenderer.invoke('buy'),
   endTrial: () => ipcRenderer.invoke('end-trial'),
+  onLicenseChanged: (fn) => ipcRenderer.on('license-changed', (_e, st) => fn(st)),
   getExcluded: (source) => ipcRenderer.invoke('get-excluded', source),
   setExcluded: (source, excluded) => ipcRenderer.invoke('set-excluded', { source, excluded }),
   backup: (source, target, items, lang, log) => ipcRenderer.invoke('backup', { source, target, items, lang, log }),

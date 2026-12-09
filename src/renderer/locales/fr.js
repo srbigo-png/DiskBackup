@@ -156,6 +156,7 @@ I18N.fr = {
   buy: (p) => `Acheter · ${p}`,
   buyTest: 'Acheter (simulé)',
   noStore: `L'achat sera disponible une fois l'application publiée dans le Microsoft Store.`,
+  storeOpened: `Le Microsoft Store s'est ouvert. Après l'achat, la version complète se débloque ici automatiquement.`,
   thanksHtml: '<b>Merci ! La version complète est déverrouillée.</b>',
 
   errNEED_FOLDERS: 'Choisissez un dossier source et un dossier de destination',

@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const engine = require('./engine');
 const { makeLicense } = require('./license');
+const store = require('./store');
 
 let win = null;
 let license = null;
@@ -44,6 +45,8 @@ app.whenReady().then(() => {
   license = makeLicense({ dir: app.getPath('userData'), isTestBuild: isTestBuild() && !isOwnerBuild(), isOwnerBuild: isOwnerBuild() });
   license.touch();
   createWindow();
+  // Store package: ask the Store on every launch (a purchase on another device, or a refund)
+  if (store.available()) refreshStoreLicense();
 });
 app.on('window-all-closed', () => app.quit());
 
@@ -160,10 +163,26 @@ ipcMain.handle('read-log', (_e, dir) => (dir && license.status().full ? engine.r
 
 ipcMain.handle('license-status', () => license.status());
 ipcMain.handle('end-trial', () => (license.endTrial() ? license.status() : null));
+// Asks the Store whether the add-on is owned, and tells the window when the answer changes the license.
+async function refreshStoreLicense() {
+  const r = await store.checkAddOn();
+  if (r.ok && license.setStoreLicense(r.active)) send('license-changed', license.status());
+  return r.ok && r.active;
+}
+let storePoll = null;
+
 ipcMain.handle('buy', () => {
   if (license.status().state === 'purchased') return { ok: true, status: license.status() };
-  if (!license.markPurchased()) return { ok: false, code: 'NO_STORE' };
-  return { ok: true, status: license.status() };
+  if (license.markPurchased()) return { ok: true, status: license.status() }; // test build: simulated
+  if (!store.available()) return { ok: false, code: 'NO_STORE' };
+  // The purchase happens in the Store app; check every 5 seconds for 10 minutes until it is owned.
+  store.openPurchase();
+  clearInterval(storePoll);
+  let tries = 0;
+  storePoll = setInterval(async () => {
+    if (++tries > 120 || (await refreshStoreLicense())) clearInterval(storePoll);
+  }, 5000);
+  return { ok: false, code: 'STORE_OPENED' };
 });
 
 ipcMain.handle('cancel', () => { cancelFlag = true; });

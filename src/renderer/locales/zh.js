@@ -156,6 +156,7 @@ I18N.zh = {
   buy: (p) => `购买 · ${p}`,
   buyTest: '购买（模拟）',
   noStore: '应用在 Microsoft Store 发布后即可购买。',
+  storeOpened: '已打开 Microsoft Store。在那里购买后，完整版会在这里自动解锁。',
   thanksHtml: '<b>谢谢！完整版已解锁。</b>',
 
   errNEED_FOLDERS: '请选择源文件夹和目标文件夹',

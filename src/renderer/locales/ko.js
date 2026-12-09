@@ -156,6 +156,7 @@ I18N.ko = {
   buy: (p) => `구매 · ${p}`,
   buyTest: '구매 (시뮬레이션)',
   noStore: '앱이 Microsoft Store에 게시되면 구매할 수 있습니다.',
+  storeOpened: 'Microsoft Store가 열렸습니다. 그곳에서 구매하면 여기에서 정식 버전이 자동으로 열립니다.',
   thanksHtml: '<b>감사합니다! 정식 버전이 잠금 해제되었습니다.</b>',
 
   errNEED_FOLDERS: '원본 폴더와 대상 폴더를 선택하세요',

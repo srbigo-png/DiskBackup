@@ -76,3 +76,19 @@ test('the owner build is always the full version: no trial, no limit, no purchas
   assert.strictEqual(st.testBuild, false);
   assert.strictEqual(lic.overLimit(Array.from({ length: FREE_MAX_FILES + 1 }, () => ({ size: 1 }))), false);
 });
+
+test('the Store license opens the full version, is kept for offline launches, and a refund closes it again', () => {
+  let t = Date.UTC(2026, 11, 9);
+  const d = dir();
+  const lic = makeLicense({ dir: d, now: () => t });
+  lic.touch();
+  t += (TRIAL_DAYS + 1) * DAY;
+  assert.strictEqual(lic.status().state, 'free');
+  assert.strictEqual(lic.setStoreLicense(true), true); // changed
+  assert.strictEqual(lic.setStoreLicense(true), false); // same answer again: nothing to tell the window
+  assert.strictEqual(lic.status().state, 'purchased');
+  // a new launch without internet still has the full version
+  assert.strictEqual(makeLicense({ dir: d, now: () => t }).status().full, true);
+  lic.setStoreLicense(false); // refund
+  assert.strictEqual(lic.status().state, 'free');
+});

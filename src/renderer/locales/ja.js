@@ -156,6 +156,7 @@ I18N.ja = {
   buy: (p) => `購入 · ${p}`,
   buyTest: '購入 (シミュレーション)',
   noStore: 'アプリが Microsoft Store で公開されると購入できるようになります。',
+  storeOpened: 'Microsoft Store を開きました。そこで購入すると、完全版がここで自動的に有効になります。',
   thanksHtml: '<b>ありがとうございます。完全版のロックが解除されました。</b>',
 
   errNEED_FOLDERS: 'ソース フォルダーと保存先フォルダーを選択してください',

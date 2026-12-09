@@ -156,6 +156,7 @@ I18N.pt = {
   buy: (p) => `Comprar · ${p}`,
   buyTest: 'Comprar (simulado)',
   noStore: 'A compra será liberada quando o aplicativo for publicado na Microsoft Store.',
+  storeOpened: 'A Microsoft Store foi aberta. Depois da compra lá, a versão completa será liberada aqui automaticamente.',
   thanksHtml: '<b>Obrigado! A versão completa foi desbloqueada.</b>',
 
   errNEED_FOLDERS: 'Escolha uma pasta de origem e uma pasta de destino',

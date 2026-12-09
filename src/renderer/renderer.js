@@ -18,6 +18,8 @@ const state = {
   ttree: null,           // root node of the disk (target) tree, read only
   topen: new Set(),      // expanded folders in the disk tree
   tfilter: 'all',        // 'all' | 'only' (only files that are not in the source)
+  tdate: 'all',          // 'all' | 'today' | '7' | '30': when the file was written to the disk
+  tlog: new Map(),       // key -> { at, action } from the backup log on the disk
 };
 const AUTO_OPEN_LIMIT = 20000; // above this many files, start with all folders closed
 // Sort names like File Explorer: "2" before "10". One collator is much faster than localeCompare.
@@ -71,7 +73,7 @@ function buildTree(files) {
       let child = node.children.get(parts[i].toLowerCase());
       if (!child) {
         child = last
-          ? { name: parts[i], key, dir: false, size: f.size, depth: i + 1 }
+          ? { name: parts[i], key, dir: false, size: f.size, depth: i + 1, rel: f.rel, birth: f.birthtimeMs }
           : { name: parts[i], key, dir: true, children: new Map(), depth: i + 1 };
         node.children.set(parts[i].toLowerCase(), child);
         byKey.set(key, child);
@@ -249,7 +251,9 @@ function setTargetTree(files) {
   markTarget();
 }
 
-// For each disk file: is it also in the source? For each disk folder: how many files are only on the disk.
+// For each disk file: is it also in the source, and when was it written to the disk
+// (the backup log when it has the file, otherwise the creation date on the disk).
+// For each disk folder: how many files are only on the disk, and the latest write.
 function markTarget() {
   const root = state.ttree;
   if (!root) return;
@@ -258,27 +262,57 @@ function markTarget() {
     if (!n.dir) {
       const s = src && src.get(n.key);
       n.inSource = !!(s && !s.dir);
+      const logged = state.tlog.get(n.key);
+      n.written = logged ? logged.at : (n.birth || 0);
+      n.fromLog = !!logged;
+      n.action = logged ? logged.action : '';
       return n.inSource ? 0 : 1;
     }
     let only = 0;
     let onlyBytes = 0;
+    let last = 0;
     for (const k of n.kids) {
       only += walk(k);
       onlyBytes += k.dir ? k.onlyBytes : (k.inSource ? 0 : k.size);
+      if (k.written > last) last = k.written;
     }
     n.only = only;
     n.onlyBytes = onlyBytes;
+    n.written = last;
     return only;
   })(root);
+}
+
+function dateFrom() {
+  if (state.tdate === 'today') { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  if (state.tdate === '7') return Date.now() - 7 * 864e5;
+  if (state.tdate === '30') return Date.now() - 30 * 864e5;
+  return 0;
 }
 
 function renderTargetTree() {
   const root = state.ttree;
   if (!root) return;
   const onlyMode = state.tfilter === 'only';
+  const from = dateFrom();
+  const fileMatch = (f) => (!onlyMode || !f.inSource) && f.written >= from;
+  // files matching both filters under each folder (one pass)
+  const match = new Map();
+  let matchBytes = 0;
+  (function count(n) {
+    let c = 0;
+    for (const k of n.kids) {
+      if (k.dir) c += count(k);
+      else if (fileMatch(k)) { c++; matchBytes += k.size; }
+    }
+    match.set(n.key, c);
+    return c;
+  })(root);
+  const filtered = onlyMode || from > 0;
+
   const out = [];
   (function draw(n) {
-    const kids = onlyMode ? n.kids.filter((k) => (k.dir ? k.only > 0 : !k.inSource)) : n.kids;
+    const kids = filtered ? n.kids.filter((k) => (k.dir ? match.get(k.key) > 0 : fileMatch(k))) : n.kids;
     const shown = kids.slice(0, MAX_CHILDREN);
     for (const k of shown) {
       const type = k.dir ? 'dir' : fileType(k.name);
@@ -286,12 +320,19 @@ function renderTargetTree() {
       let badge;
       if (k.dir) badge = k.only ? `<span class="tbadge only">${fmtNum(k.only)} רק בדיסק</span>` : '<span class="tbadge both">הכול גם במקור</span>';
       else badge = k.inSource ? '<span class="tbadge both">גם במקור</span>' : '<span class="tbadge only">רק בדיסק</span>';
+      let when = '';
+      if (k.written) {
+        const tip = k.dir ? 'הקובץ האחרון שנכתב לתיקייה הזו'
+          : k.fromLog ? `לפי יומן הגיבויים: ${k.action}` : 'לפי תאריך היצירה של הקובץ בדיסק';
+        when = `<span class="when${k.fromLog ? ' log' : ''}" title="${esc(tip)}">${k.dir ? 'עדכון אחרון' : 'נכתב'} ${fmtDate(k.written)}</span>`;
+      }
       out.push(`<div class="row" data-pad="${14 + (k.depth - 1) * 22}">
         <span class="twisty ${k.dir ? (isOpen ? '' : 'closed') : 'none'}" data-t="${esc(k.key)}">▾</span>
         <span class="ico ${type}">${k.dir ? '📁' : ICON[type]}</span>
         <span class="name${k.dir ? ' dirname' : ''}">${esc(k.name)}</span>
         ${badge}
-        <span class="meta">${k.dir ? `${fmtNum(k.fileCount)} קבצים · ` : ''}${fmtBytes(k.size)}</span>
+        ${when}
+        <span class="meta">${k.dir ? `${fmtNum(filtered ? match.get(k.key) : k.fileCount)} קבצים · ` : ''}${fmtBytes(k.size)}</span>
       </div>`);
       if (k.dir && isOpen) draw(k);
     }
@@ -299,15 +340,17 @@ function renderTargetTree() {
       out.push(`<div class="row more" data-pad="${14 + n.depth * 22}">ועוד ${fmtNum(kids.length - shown.length)} פריטים בתיקייה הזו</div>`);
     }
   })(root);
-  if (!out.length) out.push(`<div class="row more">${onlyMode ? 'אין בדיסק קבצים שלא נמצאים במקור.' : 'אין קבצים בתיקייה הזו בדיסק.'}</div>`);
+  if (!out.length) out.push(`<div class="row more">${filtered ? 'אין קבצים שמתאימים לסינון.' : 'אין קבצים בתיקייה הזו בדיסק.'}</div>`);
   $('ttree').innerHTML = out.join('');
   $('ttree').querySelectorAll('[data-pad]').forEach((row) => { row.style.paddingRight = `${row.dataset.pad}px`; });
 
   let info = `${fmtNum(root.fileCount)} קבצים בדיסק · ${fmtBytes(root.size)}`;
   if (state.tree) info += ` · ${fmtNum(root.only)} מהם רק בדיסק (${fmtBytes(root.onlyBytes)})`;
+  if (filtered) info += ` · מוצגים ${fmtNum(match.get(''))} (${fmtBytes(matchBytes)})`;
   $('targetInfo').textContent = info;
   $('cTarget').textContent = fmtNum(root.fileCount);
-  document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c.dataset.tf === state.tfilter));
+  document.querySelectorAll('.chip[data-tf]').forEach((c) => c.classList.toggle('active', c.dataset.tf === state.tfilter));
+  document.querySelectorAll('.chip[data-td]').forEach((c) => c.classList.toggle('active', c.dataset.td === state.tdate));
 }
 
 $('ttree').addEventListener('click', (e) => {
@@ -317,7 +360,12 @@ $('ttree').addEventListener('click', (e) => {
   if (state.topen.has(k)) state.topen.delete(k); else state.topen.add(k);
   renderTargetTree();
 });
-document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => { state.tfilter = c.dataset.tf; renderTargetTree(); }));
+document.querySelectorAll('.chip[data-tf]').forEach((c) => c.addEventListener('click', () => { state.tfilter = c.dataset.tf; renderTargetTree(); }));
+document.querySelectorAll('.chip[data-td]').forEach((c) => c.addEventListener('click', () => { state.tdate = c.dataset.td; renderTargetTree(); }));
+
+function setTargetLog(entries) {
+  state.tlog = new Map((entries || []).map(([key, at, action]) => [key, { at, action }]));
+}
 
 async function loadTarget() {
   state.running = true;
@@ -326,10 +374,12 @@ async function loadTarget() {
   showProgress(true);
   setProgress('קורא את הקבצים בתיקייה שבדיסק…', null);
   const res = await api.listFolder(state.target);
+  const log = await api.readLog(state.target);
   showProgress(false);
   state.running = false;
   if (res.cancelled) { notice('הקריאה בוטלה.', 'warn'); render(); return; }
   if (res.error) { notice(esc(res.error), 'error'); render(); return; }
+  setTargetLog(log);
   setTargetTree(res.files);
   if (res.errors && res.errors.length) {
     notice(`לא ניתן היה לקרוא ${fmtNum(res.errors.length)} פריטים בדיסק:<ul>${res.errors.slice(0, 50).map((er) => `<li dir="ltr">${esc(er.rel)} — ${esc(er.message)}</li>`).join('')}</ul>`, 'warn');
@@ -549,6 +599,23 @@ async function doBackup() {
     if (copied.has(it.rel)) { it.status = 'same'; it.reason = 'גובה עכשיו'; it.checked = false; }
   }
   state.result.summary = summarize(state.result.items);
+
+  // show the copied files on the "files on the disk" tab right away, written now
+  if (res.copiedRels.length) {
+    const now = Date.now();
+    const sizes = new Map(items.map((it) => [keyOf(it.rel), it]));
+    const files = [];
+    const copiedKeys = new Set(res.copiedRels.map(keyOf));
+    if (state.ttree) eachFile(state.ttree, (f) => { if (!copiedKeys.has(f.key)) files.push({ rel: f.rel, size: f.size, birthtimeMs: f.birth }); });
+    for (const rel of res.copiedRels) {
+      const it = sizes.get(keyOf(rel));
+      const relOnDisk = (it && it.targetRel) || rel;
+      files.push({ rel: relOnDisk, size: it ? it.size : 0, birthtimeMs: now });
+      state.tlog.set(keyOf(relOnDisk), { at: now, action: it && it.targetRel ? 'הוחלף (הגרסה הקודמת נשמרה)' : 'הועתק' });
+    }
+    setTargetTree(files);
+  }
+  if (res.logError) notice(`${$('notice').innerHTML}<br>לא ניתן היה לכתוב את יומן הגיבויים בדיסק: ${esc(res.logError)}`, 'warn');
   render();
 }
 

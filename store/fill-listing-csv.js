@@ -34,7 +34,7 @@ for (let col = 4; col < head.length; col++) {
   const code = head[col]; // e.g. he-il
   const x = L[code.split('-')[0]];
   if (!x) throw new Error('no texts for ' + code);
-  set('Description', col, x.desc.replace(/\r?\n/g, '\r\n'));
+  set('Description', col, x.desc.replace(/\r\n/g, '\n')); // line breaks inside a cell: LF
   set('ReleaseNotes', col, x.notes);
   set('ShortDescription', col, x.short);
   x.features.forEach((f, k) => set('Feature' + (k + 1), col, f));
@@ -45,5 +45,5 @@ for (let col = 4; col < head.length; col++) {
     set('DesktopScreenshot' + (k + 1), col, `images/${code}/${f}`);
   });
 }
-fs.writeFileSync(p.join(out, p.basename(src)), '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n', 'utf8');
+fs.writeFileSync(p.join(out, p.basename(src)), '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n'), 'utf8'); // like the export: CRLF rows, no newline at the end
 console.log('ok', head.slice(4).join(' '));

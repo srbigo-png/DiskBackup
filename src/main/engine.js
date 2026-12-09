@@ -40,6 +40,8 @@ const MTIME_TOLERANCE_MS = 2000;
 
 // How many files to stat at once while scanning a folder.
 const STAT_BATCH = 64;
+// How many files the backup copies at once.
+const COPY_PARALLEL = 4;
 
 const STATUS = {
   MISSING: 'missing', // קיים במקור, חסר בדיסק
@@ -251,46 +253,64 @@ async function freeBytes(dir) {
 }
 
 /**
- * גיבוי משלים: מעתיק רק את הפריטים שנבחרו.
- * קובץ שקיים בדיסק ומוחלף - הגרסה הקודמת עוברת ל"_גרסאות קודמות/<תאריך>/".
- * ההעתקה נעשית לקובץ זמני ורק בסוף מקבלת את השם האמיתי, כדי שניתוק באמצע לא ישאיר קובץ חצוי.
+ * Backup: copies only the chosen items.
+ * A file that exists on the disk and is replaced moves to "<previous versions>/<date>/" first.
+ * Each file is copied to a temporary name and renamed only at the end, so a disconnect never leaves half a file.
+ * Several files are copied at once (COPY_PARALLEL): with many small files most of the time is spent
+ * opening and closing files, not moving data, so a few copies in flight are much faster.
  */
 // noReplace (free version): a file that already exists on the disk is never touched.
 // lang picks the names written on the disk; log = { header, copied, replaced } in that language.
-async function backup(source, target, items, { onProgress, isCancelled, noReplace, lang = 'he', log = {} } = {}) {
+async function backup(source, target, items, { onProgress, isCancelled, noReplace, lang = 'he', log = {}, parallel = COPY_PARALLEL } = {}) {
   const texts = { ...LOG_TEXTS, ...log };
   const totalBytes = items.reduce((a, it) => a + it.size, 0);
   const versionsRoot = path.join(target, findExisting(target, 'versions') || names(lang).versions, stamp());
   const result = { copied: 0, copiedRels: [], versioned: 0, failed: [], bytes: 0, cancelled: false, versionsRoot: null };
   let doneBytes = 0;
+  let done = 0;
+  let next = 0;
   const logLines = [];
+  const madeDirs = new Set(); // folders already created in this run, so mkdir runs once per folder
+  const mkdirOnce = async (dir) => {
+    const k = dir.toLowerCase();
+    if (madeDirs.has(k)) return;
+    await fsp.mkdir(dir, { recursive: true });
+    madeDirs.add(k);
+  };
+  let lastReport = 0;
+  const report = (rel, force) => {
+    const now = Date.now();
+    if (!onProgress || (!force && now - lastReport < 100)) return; // at most 10 updates a second
+    lastReport = now;
+    onProgress({ done, total: items.length, bytes: doneBytes, totalBytes, rel });
+  };
 
   await fsp.mkdir(target, { recursive: true });
 
-  for (let i = 0; i < items.length; i++) {
-    if (isCancelled && isCancelled()) { result.cancelled = true; break; }
-    const it = items[i];
-    if (onProgress) onProgress({ done: i, total: items.length, bytes: doneBytes, totalBytes, rel: it.rel });
+  async function copyOne(it) {
     const from = path.join(source, it.rel);
     const to = path.join(target, it.targetRel || it.rel);
     const partial = to + '.diskbackup-partial';
     if (noReplace && fs.existsSync(to)) {
       result.failed.push({ rel: it.rel, code: 'EXISTS', message: 'The file already exists on the disk' });
-      doneBytes += it.size;
-      continue;
+      return;
     }
     try {
-      await fsp.mkdir(path.dirname(to), { recursive: true });
+      await mkdirOnce(path.dirname(to));
       await fsp.copyFile(from, partial);
       const st = await fsp.stat(from);
       await fsp.utimes(partial, st.atime, st.mtime);
 
-      if (fs.existsSync(to)) {
-        const keep = path.join(versionsRoot, it.targetRel || it.rel);
-        await fsp.mkdir(path.dirname(keep), { recursive: true });
-        await fsp.rename(to, keep);
-        result.versioned++;
-        result.versionsRoot = versionsRoot;
+      if (it.targetRel || fs.existsSync(to)) {
+        try {
+          const keep = path.join(versionsRoot, it.targetRel || it.rel);
+          await mkdirOnce(path.dirname(keep));
+          await fsp.rename(to, keep);
+          result.versioned++;
+          result.versionsRoot = versionsRoot;
+        } catch (err) {
+          if (err.code !== 'ENOENT') throw err; // nothing to keep if the old file is already gone
+        }
       }
       await fsp.rename(partial, to);
       // Windows may give a replaced file the creation date of the old one ("file tunneling"),
@@ -301,11 +321,23 @@ async function backup(source, target, items, { onProgress, isCancelled, noReplac
       result.bytes += it.size;
     } catch (err) {
       result.failed.push({ rel: it.rel, message: err.message });
-      try { await fsp.rm(partial, { force: true }); } catch { /* נשאר לניקוי בסריקה הבאה */ }
+      try { await fsp.rm(partial, { force: true }); } catch { /* left for the next scan to clean up */ }
     }
-    doneBytes += it.size;
   }
-  if (onProgress) onProgress({ done: items.length, total: items.length, bytes: doneBytes, totalBytes, rel: '' });
+
+  async function worker() {
+    while (next < items.length) {
+      if (isCancelled && isCancelled()) { result.cancelled = true; return; }
+      const it = items[next++];
+      report(it.rel);
+      await copyOne(it);
+      done++;
+      doneBytes += it.size;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(parallel, items.length)) }, worker));
+
+  report('', true);
   if (logLines.length) {
     try {
       await appendLog(path.join(target, findExisting(target, 'log') || names(lang).log), texts.header, logLines);

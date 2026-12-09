@@ -1,7 +1,7 @@
 {
   "name": "diskbackup",
   "productName": "DiskBackup",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "private": true,
   "description": "גיבוי משלים - סריקה, השוואה וגיבוי רק של מה שחסר או שונה בדיסק החיצוני",
   "author": "DiskBackup",

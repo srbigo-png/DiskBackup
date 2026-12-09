@@ -1,5 +1,5 @@
 'use strict';
-// The real purchase of the full version, through the Microsoft Store (an add-on, "durable", 6 USD).
+// The real purchase of the full version, through the Microsoft Store (an add-on, "durable", 5.99 USD).
 //
 // No native module and no download: the purchase itself happens in the Store app
 // (ms-windows-store://pdp/?ProductId=<add-on Store ID>), and the license is read from Windows

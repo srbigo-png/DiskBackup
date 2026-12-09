@@ -48,7 +48,7 @@ function N(n) { return fmtNum(n); }
 function B(n) { return fmtBytes(n); }
 // The price in the local currency format (the Store shows the real local price).
 function price() {
-  return new Intl.NumberFormat(L.locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(state.lic ? state.lic.priceUsd : 6);
+  return new Intl.NumberFormat(L.locale, { style: 'currency', currency: 'USD' }).format(state.lic ? state.lic.priceUsd : 5.99);
 }
 // Errors from the main process come as codes; anything else (a system message) is shown as is.
 function errText(res) { return res.code && L['err' + res.code] !== undefined ? t('err' + res.code, ...(res.args || [])) : res.error; }

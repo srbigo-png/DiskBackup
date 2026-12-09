@@ -24,7 +24,7 @@ const path = require('path');
 const TRIAL_DAYS = 14;
 const FREE_MAX_FILES = 1000;
 const FREE_MAX_BYTES = 10 * 1024 ** 3; // 10 GB
-const PRICE_USD = 6; // shown in the window in the local number format; the Store shows the real local price
+const PRICE_USD = 5.99; // shown in the window in the local number format; the Store shows the real local price
 const DAY = 24 * 60 * 60 * 1000;
 
 function makeLicense({ dir, isTestBuild = false, isOwnerBuild = false, now = () => Date.now() }) {

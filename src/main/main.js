@@ -22,7 +22,7 @@ function createWindow() {
     height: 780,
     minWidth: 860,
     minHeight: 580,
-    title: 'גיבוי משלים',
+    title: 'DiskBackup', // the page sets the title in the interface language
     icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
     backgroundColor: '#dcf0fd',
     autoHideMenuBar: true,
@@ -58,9 +58,9 @@ function sameOrInside(a, b) {
 }
 
 function validate(source, target) {
-  if (!source || !target) return 'יש לבחור תיקיית מקור ותיקיית יעד';
+  if (!source || !target) return 'NEED_FOLDERS';
   if (sameOrInside(source, target) || sameOrInside(target, source)) {
-    return 'תיקיית המקור והיעד לא יכולות להיות אותה תיקייה או אחת בתוך השנייה';
+    return 'SAME_FOLDER';
   }
   return null;
 }
@@ -82,9 +82,9 @@ ipcMain.handle('set-excluded', (_e, { source, excluded }) => {
 
 // Lists all files in a folder: the source (for the selection tree) or the disk folder (read only).
 ipcMain.handle('list-source', async (_e, source) => {
-  if (!source) return { error: 'יש לבחור תיקייה' };
+  if (!source) return { error: 'No folder', code: 'NEED_FOLDER' };
   if (!license.status().full) return { locked: true }; // the file lists are part of the full version
-  if (busy) return { error: 'פעולה אחרת כבר רצה' };
+  if (busy) return { error: 'Busy', code: 'BUSY' };
   busy = true;
   cancelFlag = false;
   try {
@@ -101,8 +101,8 @@ ipcMain.handle('list-source', async (_e, source) => {
 
 ipcMain.handle('scan', async (_e, { source, target, excluded }) => {
   const bad = validate(source, target);
-  if (bad) return { error: bad };
-  if (busy) return { error: 'פעולה אחרת כבר רצה' };
+  if (bad) return { error: bad, code: bad };
+  if (busy) return { error: 'Busy', code: 'BUSY' };
   busy = true;
   cancelFlag = false;
   try {
@@ -121,23 +121,25 @@ ipcMain.handle('scan', async (_e, { source, target, excluded }) => {
   }
 });
 
-ipcMain.handle('backup', async (_e, { source, target, items }) => {
+ipcMain.handle('backup', async (_e, { source, target, items, lang, log }) => {
   const bad = validate(source, target);
-  if (bad) return { error: bad };
-  if (busy) return { error: 'פעולה אחרת כבר רצה' };
+  if (bad) return { error: bad, code: bad };
+  if (busy) return { error: 'Busy', code: 'BUSY' };
   // the free version only adds missing files: nothing on the disk is replaced or deleted
   if (!license.status().full && items.some((it) => it.targetRel)) {
-    return { error: 'בגרסה החינמית מגבים רק קבצים חסרים. קובץ שהשתנה מוחלף רק בגרסה המלאה, שבה הגרסה הקודמת נשמרת.', code: 'REPLACE_LOCKED' };
+    return { error: 'Replace is locked', code: 'REPLACE_LOCKED' };
   }
   if (license.overLimit(items)) {
     const st = license.status();
-    return { error: `בגרסה החינמית אפשר לגבות עד ${st.maxFiles.toLocaleString('he-IL')} קבצים או 10 GB בכל פעם.`, code: 'LIMIT' };
+    return { error: 'Over the free limit', code: 'LIMIT', args: [st.maxFiles, st.maxBytes] };
   }
   busy = true;
   cancelFlag = false;
   try {
     return await engine.backup(source, target, items, {
       noReplace: !license.status().full,
+      lang,
+      log,
       isCancelled: () => cancelFlag,
       onProgress: (p) => send('backup-progress', p),
     });

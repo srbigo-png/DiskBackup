@@ -28,24 +28,60 @@ const full = () => !state.lic || state.lic.full;
 const canCheck = (it) => it.status !== 'same' && !it.locked;
 const AUTO_OPEN_LIMIT = 20000; // above this many files, start with all folders closed
 // Sort names like File Explorer: "2" before "10". One collator is much faster than localeCompare.
-const COLLATOR = new Intl.Collator('he', { numeric: true, sensitivity: 'base' });
+// Interface language: ?lang=xx (design preview) or the first Windows language we have; otherwise English.
+const LANG = (() => {
+  const asked = new URLSearchParams(location.search).get('lang');
+  for (const l of [asked, ...(navigator.languages || []), navigator.language]) {
+    const base = String(l || '').toLowerCase().split('-')[0];
+    if (I18N[base]) return base;
+  }
+  return 'en';
+})();
+const L = I18N[LANG];
+window.PLURAL = new Intl.PluralRules(L.locale);
+function t(key, ...args) {
+  const v = L[key] ?? I18N.en[key] ?? key;
+  return typeof v === 'function' ? v(...args) : v;
+}
+function N(n) { return fmtNum(n); }
+function B(n) { return fmtBytes(n); }
+// The price in the local currency format (the Store shows the real local price).
+function price() {
+  return new Intl.NumberFormat(L.locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(state.lic ? state.lic.priceUsd : 6);
+}
+// Errors from the main process come as codes; anything else (a system message) is shown as is.
+function errText(res) { return res.code && L['err' + res.code] !== undefined ? t('err' + res.code, ...(res.args || [])) : res.error; }
+const REASON = { missing: 'rMissing', size: 'rSize', same: 'rSame', sameContent: 'rSameContent', content: 'rContent', unreadable: 'rUnreadable', locked: 'rLocked', backedUp: 'rBackedUp' };
+function reasonHtml(it) {
+  const r = it.reason ? (REASON[it.reason] ? t(REASON[it.reason]) : it.reason) : '';
+  return r && r !== STATUS_LABEL[it.status] ? `<span class="reason">${esc(r)}</span>` : '';
+}
+(function applyI18n() {
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = L.dir;
+  document.title = t('appName');
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+})();
+const COLLATOR = new Intl.Collator(L.locale, { numeric: true, sensitivity: 'base' });
 
-const STATUS_LABEL = { missing: 'חסר בדיסק', changed: 'שונה', same: 'זהה' };
+const STATUS_LABEL = { missing: t('stMissing'), changed: t('stChanged'), same: t('stSame') };
 
 function fmtBytes(n) {
   if (n == null) return '—';
-  const units = ['בתים', 'KB', 'MB', 'GB', 'TB'];
+  const units = [t('bytes'), 'KB', 'MB', 'GB', 'TB'];
   let i = 0;
   let v = n;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
   return ltr(`${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`);
 }
 function fmtDate(ms) {
-  return ltr(new Date(ms).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }));
+  return ltr(new Date(ms).toLocaleString(L.locale, { dateStyle: 'short', timeStyle: 'short' }));
 }
 // Unicode left-to-right isolate, so "7.8 MB" isn't flipped inside RTL text
 function ltr(s) { return `⁦${s}⁩`; }
-function fmtNum(n) { return n.toLocaleString('he-IL'); }
+function fmtNum(n) { return n.toLocaleString(L.locale); }
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -182,23 +218,23 @@ function renderTree() {
         <input type="checkbox" data-k="${esc(k.key)}" ${state3 === 'checked' ? 'checked' : ''} ${state3 === 'mixed' ? 'data-mixed="1"' : ''}>
         <span class="ico ${type}">${k.dir ? '📁' : ICON[type]}</span>
         <span class="name${k.dir ? ' dirname' : ''}">${esc(k.name)}</span>
-        <span class="meta">${k.dir ? `${fmtNum(k.fileCount)} קבצים · ` : ''}${fmtBytes(k.size)}</span>
+        <span class="meta">${k.dir ? `${t('files', k.fileCount)} · ` : ''}${fmtBytes(k.size)}</span>
       </div>`);
       if (k.dir && isOpen) draw(k);
     }
     if (kids.length > shown.length) {
-      out.push(`<div class="row more" data-pad="${14 + n.depth * 22}">ועוד ${fmtNum(kids.length - shown.length)} פריטים בתיקייה הזו</div>`);
+      out.push(`<div class="row more" data-pad="${14 + n.depth * 22}">${t('more', kids.length - shown.length)}</div>`);
     }
   })(root);
-  if (!root.kids.length) out.push('<div class="row more">אין קבצים בתיקיית המקור.</div>');
+  if (!root.kids.length) out.push(`<div class="row more">${t('noSourceFiles')}</div>`);
   $('tree').innerHTML = out.join('');
   // indent through the style property (inline style attributes are blocked by the CSP)
-  $('tree').querySelectorAll('[data-pad]').forEach((row) => { row.style.paddingRight = `${row.dataset.pad}px`; });
+  $('tree').querySelectorAll('[data-pad]').forEach((row) => { row.style.paddingInlineStart = `${row.dataset.pad}px`; });
   $('tree').querySelectorAll('[data-mixed]').forEach((cb) => { cb.indeterminate = true; });
 
   const sel = on.get('');
   const selBytes = bytes.get('');
-  $('sourceInfo').textContent = `נבחרו ${fmtNum(sel)} מתוך ${fmtNum(root.fileCount)} קבצים · ${fmtBytes(selBytes)}`;
+  $('sourceInfo').textContent = t('sourceInfo', sel, root.fileCount, selBytes);
   $('cSource').textContent = fmtNum(root.fileCount);
 }
 
@@ -220,17 +256,17 @@ async function loadSource() {
   notice('');
   render();
   showProgress(true);
-  setProgress('קורא את הקבצים בתיקיית המקור…', null);
+  setProgress(t('readingSource'), null);
   const [saved, res] = await Promise.all([api.getExcluded(state.source), api.listSource(state.source)]);
   showProgress(false);
   state.running = false;
   if (res.locked) { render(); return; }
-  if (res.cancelled) { notice('הקריאה בוטלה.', 'warn'); render(); return; }
-  if (res.error) { notice(esc(res.error), 'error'); render(); return; }
+  if (res.cancelled) { notice(t('readCancelled'), 'warn'); render(); return; }
+  if (res.error) { notice(esc(errText(res)), 'error'); render(); return; }
   state.excluded = new Set(saved || []);
   setTree(res.files);
   if (res.errors && res.errors.length) {
-    notice(`לא ניתן היה לקרוא ${fmtNum(res.errors.length)} פריטים:<ul>${res.errors.slice(0, 50).map((er) => `<li dir="ltr">${esc(er.rel)} — ${esc(er.message)}</li>`).join('')}</ul>`, 'warn');
+    notice(`${t('readErrors', res.errors.length)}<ul>${res.errors.slice(0, 50).map((er) => `<li dir="ltr">${esc(er.rel)} — ${esc(er.message)}</li>`).join('')}</ul>`, 'warn');
   }
   render();
 }
@@ -324,13 +360,13 @@ function renderTargetTree() {
       const type = k.dir ? 'dir' : fileType(k.name);
       const isOpen = state.topen.has(k.key);
       let badge;
-      if (k.dir) badge = k.only ? `<span class="tbadge only">${fmtNum(k.only)} רק בדיסק</span>` : '<span class="tbadge both">הכול גם במקור</span>';
-      else badge = k.inSource ? '<span class="tbadge both">גם במקור</span>' : '<span class="tbadge only">רק בדיסק</span>';
+      if (k.dir) badge = k.only ? `<span class="tbadge only">${t('onlyOnDiskN', k.only)}</span>` : `<span class="tbadge both">${t('allInSource')}</span>`;
+      else badge = k.inSource ? `<span class="tbadge both">${t('inSource')}</span>` : `<span class="tbadge only">${t('onlyOnDisk')}</span>`;
       let when = '';
       if (k.written) {
-        const tip = k.dir ? 'הקובץ האחרון שנכתב לתיקייה הזו'
-          : k.fromLog ? `לפי יומן הגיבויים: ${k.action}` : 'לפי תאריך היצירה של הקובץ בדיסק';
-        when = `<span class="when${k.fromLog ? ' log' : ''}" title="${esc(tip)}">${k.dir ? 'עדכון אחרון' : 'נכתב'} ${fmtDate(k.written)}</span>`;
+        const tip = k.dir ? t('tipFolderLast')
+          : k.fromLog ? t('tipFromLog', k.action) : t('tipFromBirth');
+        when = `<span class="when${k.fromLog ? ' log' : ''}" title="${esc(tip)}">${k.dir ? t('lastUpdate') : t('written')} ${fmtDate(k.written)}</span>`;
       }
       out.push(`<div class="row" data-pad="${14 + (k.depth - 1) * 22}">
         <span class="twisty ${k.dir ? (isOpen ? '' : 'closed') : 'none'}" data-t="${esc(k.key)}">▾</span>
@@ -338,21 +374,21 @@ function renderTargetTree() {
         <span class="name${k.dir ? ' dirname' : ''}">${esc(k.name)}</span>
         ${badge}
         ${when}
-        <span class="meta">${k.dir ? `${fmtNum(filtered ? match.get(k.key) : k.fileCount)} קבצים · ` : ''}${fmtBytes(k.size)}</span>
+        <span class="meta">${k.dir ? `${t('files', filtered ? match.get(k.key) : k.fileCount)} · ` : ''}${fmtBytes(k.size)}</span>
       </div>`);
       if (k.dir && isOpen) draw(k);
     }
     if (kids.length > shown.length) {
-      out.push(`<div class="row more" data-pad="${14 + n.depth * 22}">ועוד ${fmtNum(kids.length - shown.length)} פריטים בתיקייה הזו</div>`);
+      out.push(`<div class="row more" data-pad="${14 + n.depth * 22}">${t('more', kids.length - shown.length)}</div>`);
     }
   })(root);
-  if (!out.length) out.push(`<div class="row more">${filtered ? 'אין קבצים שמתאימים לסינון.' : 'אין קבצים בתיקייה הזו בדיסק.'}</div>`);
+  if (!out.length) out.push(`<div class="row more">${filtered ? t('noMatch') : t('noDiskFiles')}</div>`);
   $('ttree').innerHTML = out.join('');
-  $('ttree').querySelectorAll('[data-pad]').forEach((row) => { row.style.paddingRight = `${row.dataset.pad}px`; });
+  $('ttree').querySelectorAll('[data-pad]').forEach((row) => { row.style.paddingInlineStart = `${row.dataset.pad}px`; });
 
-  let info = `${fmtNum(root.fileCount)} קבצים בדיסק · ${fmtBytes(root.size)}`;
-  if (state.tree) info += ` · ${fmtNum(root.only)} מהם רק בדיסק (${fmtBytes(root.onlyBytes)})`;
-  if (filtered) info += ` · מוצגים ${fmtNum(match.get(''))} (${fmtBytes(matchBytes)})`;
+  let info = t('diskInfo', root.fileCount, root.size);
+  if (state.tree) info += t('diskOnlyInfo', root.only, root.onlyBytes);
+  if (filtered) info += t('shownInfo', match.get(''), matchBytes);
   $('targetInfo').textContent = info;
   $('cTarget').textContent = fmtNum(root.fileCount);
   document.querySelectorAll('.chip[data-tf]').forEach((c) => c.classList.toggle('active', c.dataset.tf === state.tfilter));
@@ -378,18 +414,18 @@ async function loadTarget() {
   notice('');
   render();
   showProgress(true);
-  setProgress('קורא את הקבצים בתיקייה שבדיסק…', null);
+  setProgress(t('readingDisk'), null);
   const res = await api.listFolder(state.target);
   const log = await api.readLog(state.target);
   showProgress(false);
   state.running = false;
   if (res.locked) { render(); return; }
-  if (res.cancelled) { notice('הקריאה בוטלה.', 'warn'); render(); return; }
-  if (res.error) { notice(esc(res.error), 'error'); render(); return; }
+  if (res.cancelled) { notice(t('readCancelled'), 'warn'); render(); return; }
+  if (res.error) { notice(esc(errText(res)), 'error'); render(); return; }
   setTargetLog(log);
   setTargetTree(res.files);
   if (res.errors && res.errors.length) {
-    notice(`לא ניתן היה לקרוא ${fmtNum(res.errors.length)} פריטים בדיסק:<ul>${res.errors.slice(0, 50).map((er) => `<li dir="ltr">${esc(er.rel)} — ${esc(er.message)}</li>`).join('')}</ul>`, 'warn');
+    notice(`${t('readErrorsDisk', res.errors.length)}<ul>${res.errors.slice(0, 50).map((er) => `<li dir="ltr">${esc(er.rel)} — ${esc(er.message)}</li>`).join('')}</ul>`, 'warn');
   }
   render();
 }
@@ -424,7 +460,7 @@ function setProgress(text, ratio, file) {
 }
 
 async function pick(which) {
-  const title = which === 'source' ? 'בחר תיקיית מקור' : 'בחר תיקייה בדיסק החיצוני';
+  const title = which === 'source' ? t('pickSourceTitle') : t('pickTargetTitle');
   const dir = await api.pickFolder(title);
   if (!dir) return;
   state[which] = dir;
@@ -498,7 +534,7 @@ function render() {
     const checkable = canCheck(it);
     return `<tr class="${it.status}">
       <td class="c-check">${checkable ? `<input type="checkbox" data-i="${i}" ${it.checked ? 'checked' : ''}>` : ''}</td>
-      <td><span class="badge ${it.status}">${STATUS_LABEL[it.status]}</span>${it.reason && it.reason !== STATUS_LABEL[it.status] ? `<span class="reason">${esc(it.reason)}</span>` : ''}</td>
+      <td><span class="badge ${it.status}">${STATUS_LABEL[it.status]}</span>${reasonHtml(it)}</td>
       <td class="path">${esc(it.rel)}</td>
       <td>${fmtBytes(it.size)}</td>
       <td>${fmtDate(it.mtimeMs)}</td>
@@ -513,14 +549,14 @@ function render() {
   });
 
   const sel = selected();
-  let info = `${fmtNum(sel.length)} קבצים מסומנים לגיבוי (${fmtBytes(selBytes)})`;
-  if (items.length > MAX_ROWS) info += ` · מוצגים ${fmtNum(MAX_ROWS)} הראשונים מתוך ${fmtNum(items.length)}`;
-  if (!full()) info += ` · בגרסה החינמית: עד ${fmtNum(state.lic.maxFiles)} קבצים או ${fmtBytes(state.lic.maxBytes)} בכל גיבוי`;
+  let info = t('selInfo', sel.length, selBytes);
+  if (items.length > MAX_ROWS) info += t('firstRows', MAX_ROWS, items.length);
+  if (!full()) info += t('freeLimitInfo', state.lic.maxFiles, state.lic.maxBytes);
   $('listInfo').textContent = info;
   const lockedCount = r.items.filter((it) => it.locked).length;
   $('lockedNote').hidden = !lockedCount;
   $('lockedNote').innerHTML = lockedCount
-    ? `${fmtNum(lockedCount)} קבצים השתנו במקור. בגרסה החינמית מגבים רק קבצים חסרים, ולא מחליפים ולא מוחקים שום קובץ בדיסק. <span class="link" data-upgrade="1">בגרסה המלאה</span> הם מוחלפים והגרסה הקודמת נשמרת.`
+    ? t('lockedNoteHtml', lockedCount)
     : '';
 
   const checkable = items.filter(canCheck);
@@ -529,7 +565,7 @@ function render() {
 
   $('skipped').hidden = !r.excludedCount;
   $('skipped').textContent = r.excludedCount
-    ? `${fmtNum(r.excludedCount)} קבצים לא נבחרו בלשונית "קבצים במקור", ולכן לא הושוו ולא יגובו.`
+    ? t('skippedNote', r.excludedCount)
     : '';
 }
 
@@ -539,13 +575,13 @@ async function scan() {
   notice('');
   render();
   showProgress(true);
-  setProgress('סורק את המקור…', null);
+  setProgress(t('scanningSource'), null);
   const res = await api.scan(state.source, state.target, [...state.excluded]);
   showProgress(false);
   state.running = false;
 
-  if (res.cancelled) { notice('הסריקה בוטלה.', 'warn'); render(); return; }
-  if (res.error) { notice(esc(res.error), 'error'); render(); return; }
+  if (res.cancelled) { notice(t('scanCancelled'), 'warn'); render(); return; }
+  if (res.error) { notice(esc(errText(res)), 'error'); render(); return; }
 
   // the scan read the source again, so the tree shows files added since the last time
   if (res.sourceFiles) setTree(res.sourceFiles);
@@ -553,7 +589,7 @@ async function scan() {
 
   res.items.forEach((it) => {
     it.locked = !full() && it.status === 'changed';
-    if (it.locked) it.reason = 'מוחלף רק בגרסה המלאה';
+    if (it.locked) it.reason = 'locked';
     it.checked = canCheck(it);
   });
   state.result = res;
@@ -562,16 +598,16 @@ async function scan() {
 
   const parts = [];
   if (res.items.length === 0) {
-    parts.push('<b>לא נבחרו קבצים לגיבוי.</b> סמן קבצים בלשונית "קבצים במקור".');
+    parts.push(t('nothingSelectedHtml'));
   } else if (res.summary.missing + res.summary.changed === 0) {
-    parts.push('<b>הדיסק מעודכן.</b> כל הקבצים שנבחרו כבר קיימים בדיסק, ואין מה לגבות.');
+    parts.push(t('upToDateHtml'));
   } else {
-    parts.push(`נמצאו <b>${fmtNum(res.summary.missing)}</b> קבצים חסרים ו-<b>${fmtNum(res.summary.changed)}</b> קבצים שונים. בדוק את הרשימה ולחץ <b>גבה את המסומנים</b>.`);
+    parts.push(t('foundHtml', res.summary.missing, res.summary.changed));
   }
-  if (res.onlyInTarget) parts.push(`<br>${fmtNum(res.onlyInTarget)} קבצים קיימים רק בדיסק. לא נוגעים בהם.`);
-  if (res.freeBytes != null) parts.push(`<br>מקום פנוי בדיסק: ${fmtBytes(res.freeBytes)}.`);
+  if (res.onlyInTarget) parts.push(`<br>${t('onlyInTarget', res.onlyInTarget)}`);
+  if (res.freeBytes != null) parts.push(`<br>${t('freeSpace', res.freeBytes)}`);
   if (res.errors.length) {
-    parts.push(`<br>לא ניתן היה לקרוא ${fmtNum(res.errors.length)} פריטים:<ul>${res.errors.slice(0, 50).map((e) => `<li dir="ltr">${esc(e.rel)} — ${esc(e.message)}</li>`).join('')}</ul>`);
+    parts.push(`<br>${t('readErrors', res.errors.length)}<ul>${res.errors.slice(0, 50).map((e) => `<li dir="ltr">${esc(e.rel)} — ${esc(e.message)}</li>`).join('')}</ul>`);
   }
   const allDone = res.items.length > 0 && res.summary.missing + res.summary.changed === 0;
   notice(parts.join(''), res.errors.length || res.items.length === 0 ? 'warn' : (allDone ? 'ok' : ''));
@@ -592,9 +628,9 @@ async function doBackup() {
         part.push(it);
         b += it.size;
       }
-      const body = `סימנת <b>${fmtNum(items.length)}</b> קבצים (<b>${fmtBytes(total)}</b>). בגרסה החינמית אפשר לגבות עד ${fmtNum(maxFiles)} קבצים או ${fmtBytes(maxBytes)} בכל פעם.` +
-        `<span class="muted">אפשר לגבות עכשיו את ${fmtNum(part.length)} הראשונים ולהמשיך בגיבוי הבא, או לשדרג לגרסה המלאה (${esc(state.lic.price)}, תשלום אחד) ולגבות הכול בבת אחת.</span>`;
-      const choice = await ask('מעבר לגבול של הגרסה החינמית', body, 'שדרוג לגרסה המלאה', part.length ? `גבה ${fmtNum(part.length)} קבצים` : '');
+      const body = t('limitBodyHtml', items.length, total, maxFiles, maxBytes) +
+        `<span class="muted">${esc(t('limitNote', part.length, price()))}</span>`;
+      const choice = await ask(t('limitTitle'), body, t('upgrade'), part.length ? t('backupN', part.length) : '');
       if (choice === true) { upgrade(); return; }
       if (choice !== 'alt') return;
       items = part;
@@ -603,45 +639,45 @@ async function doBackup() {
   const bytes = items.reduce((a, it) => a + it.size, 0);
   const free = state.result.freeBytes;
   if (free != null && bytes > free) {
-    notice(`אין מספיק מקום בדיסק: צריך ${fmtBytes(bytes)}, ופנויים רק ${fmtBytes(free)}. בטל סימון של חלק מהקבצים.`, 'error');
+    notice(t('noSpace', bytes, free), 'error');
     return;
   }
   const changed = items.filter((it) => it.targetRel).length;
-  const body = `יועתקו <b>${fmtNum(items.length)}</b> קבצים (<b>${fmtBytes(bytes)}</b>) לדיסק.` +
-    (changed ? `<span class="muted">${fmtNum(changed)} קבצים קיימים כבר בדיסק בגרסה אחרת. הגרסה הקודמת שלהם תישמר בתיקייה "_גרסאות קודמות".</span>` : '');
-  if (!(await ask('לגבות עכשיו?', body, 'גבה'))) return;
+  const body = t('confirmBodyHtml', items.length, bytes) +
+    (changed ? `<span class="muted">${esc(t('confirmChanged', changed))}</span>` : '');
+  if (!(await ask(t('confirmTitle'), body, t('confirmOk')))) return;
 
   state.running = true;
   notice('');
   render();
   showProgress(true);
-  setProgress('מתחיל גיבוי…', 0);
-  const res = await api.backup(state.source, state.target, items);
+  setProgress(t('starting'), 0);
+  const res = await api.backup(state.source, state.target, items, LANG, { header: t('logHeader'), copied: t('logCopied'), replaced: t('logReplaced') });
   showProgress(false);
   state.running = false;
 
   if (res.error) {
-    notice(esc(res.error) + (res.code ? ' <span class="link" data-upgrade="1">שדרוג לגרסה המלאה</span>' : ''), 'error');
+    notice(esc(errText(res)) + (res.code === 'REPLACE_LOCKED' || res.code === 'LIMIT' ? ` <span class="link" data-upgrade="1">${t('upgrade')}</span>` : ''), 'error');
     render();
     return;
   }
 
   const parts = [];
-  parts.push(res.cancelled ? '<b>הגיבוי הופסק.</b> ' : '<b>הגיבוי הסתיים.</b> ');
-  parts.push(`הועתקו ${fmtNum(res.copied)} קבצים (${fmtBytes(res.bytes)}).`);
+  parts.push(res.cancelled ? t('backupStoppedHtml') : t('backupDoneHtml'));
+  parts.push(t('copied', res.copied, res.bytes));
   if (res.versioned) {
-    parts.push(`<br>${fmtNum(res.versioned)} גרסאות קודמות נשמרו. <span class="link" data-open="${esc(res.versionsRoot)}">פתח את התיקייה</span>`);
+    parts.push(`<br>${t('versionsSaved', res.versioned)} <span class="link" data-open="${esc(res.versionsRoot)}">${t('openFolder')}</span>`);
   }
   if (res.failed.length) {
-    parts.push(`<br>${fmtNum(res.failed.length)} קבצים נכשלו:<ul>${res.failed.slice(0, 50).map((e) => `<li dir="ltr">${esc(e.rel)} — ${esc(e.message)}</li>`).join('')}</ul>`);
+    parts.push(`<br>${t('failed', res.failed.length)}<ul>${res.failed.slice(0, 50).map((e) => `<li dir="ltr">${esc(e.rel)} — ${esc(e.code ? t('err' + e.code) : e.message)}</li>`).join('')}</ul>`);
   }
-  parts.push('<br><span class="link" data-rescan="1">סרוק שוב כדי לוודא שהכול גובה</span>');
+  parts.push(`<br><span class="link" data-rescan="1">${t('rescan')}</span>`);
   notice(parts.join(''), res.failed.length || res.cancelled ? 'warn' : 'ok');
 
   // mark what was copied as up to date
   const copied = new Set(res.copiedRels);
   for (const it of state.result.items) {
-    if (copied.has(it.rel)) { it.status = 'same'; it.reason = 'גובה עכשיו'; it.checked = false; }
+    if (copied.has(it.rel)) { it.status = 'same'; it.reason = 'backedUp'; it.checked = false; }
   }
   state.result.summary = summarize(state.result.items);
 
@@ -656,16 +692,16 @@ async function doBackup() {
       const it = sizes.get(keyOf(rel));
       const relOnDisk = (it && it.targetRel) || rel;
       files.push({ rel: relOnDisk, size: it ? it.size : 0, birthtimeMs: now });
-      state.tlog.set(keyOf(relOnDisk), { at: now, action: it && it.targetRel ? 'הוחלף (הגרסה הקודמת נשמרה)' : 'הועתק' });
+      state.tlog.set(keyOf(relOnDisk), { at: now, action: it && it.targetRel ? t('logReplaced') : t('logCopied') });
     }
     setTargetTree(files);
   }
-  if (res.logError) notice(`${$('notice').innerHTML}<br>לא ניתן היה לכתוב את יומן הגיבויים בדיסק: ${esc(res.logError)}`, 'warn');
+  if (res.logError) notice(`${$('notice').innerHTML}<br>${t('logError')} ${esc(res.logError)}`, 'warn');
   render();
 }
 
 // styled confirm dialog instead of window.confirm
-function ask(title, html, okText = 'אישור', altText = '') {
+function ask(title, html, okText = t('ok'), altText = '') {
   return new Promise((resolve) => {
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = html;
@@ -695,15 +731,15 @@ function summarize(items) {
 }
 
 api.onScanProgress((p) => {
-  if (p.phase === 'list') setProgress(`קורא את הקבצים בתיקיית המקור… ${fmtNum(p.count)} קבצים`, null);
-  else if (p.phase === 'scan-source') setProgress(`סורק את המקור… ${fmtNum(p.count)} קבצים`, null);
-  else if (p.phase === 'scan-target') setProgress(`סורק את הדיסק… ${fmtNum(p.count)} קבצים`, null);
+  if (p.phase === 'list') setProgress(t('progList', p.count), null);
+  else if (p.phase === 'scan-source') setProgress(t('progScanSource', p.count), null);
+  else if (p.phase === 'scan-target') setProgress(t('progScanTarget', p.count), null);
   else if (p.phase === 'hash') {
-    setProgress(`משווה תוכן של קבצים בספק… ${fmtNum(p.done)} מתוך ${fmtNum(p.total)}`, p.totalBytes ? p.bytes / p.totalBytes : p.done / p.total, p.rel);
+    setProgress(t('progHash', p.done, p.total), p.totalBytes ? p.bytes / p.totalBytes : p.done / p.total, p.rel);
   }
 });
 api.onBackupProgress((p) => {
-  setProgress(`מגבה… ${fmtNum(p.done)} מתוך ${fmtNum(p.total)} קבצים · ${fmtBytes(p.bytes)} מתוך ${fmtBytes(p.totalBytes)}`,
+  setProgress(t('progBackup', p.done, p.total, p.bytes, p.totalBytes),
     p.totalBytes ? p.bytes / p.totalBytes : p.done / Math.max(1, p.total), p.rel);
 });
 
@@ -711,7 +747,7 @@ $('pickSource').addEventListener('click', () => pick('source'));
 $('pickTarget').addEventListener('click', () => pick('target'));
 $('scanBtn').addEventListener('click', scan);
 $('backupBtn').addEventListener('click', doBackup);
-$('cancelBtn').addEventListener('click', () => { api.cancel(); setProgress('מבטל…', null); });
+$('cancelBtn').addEventListener('click', () => { api.cancel(); setProgress(t('cancelling'), null); });
 $('checkAll').addEventListener('change', (e) => {
   visibleItems().forEach((it) => { if (canCheck(it)) it.checked = e.target.checked; });
   render();
@@ -740,7 +776,7 @@ $('endTrialBtn').addEventListener('click', async () => {
   state.ttree = null;
   if (state.tab !== 'compare') state.tab = 'compare';
   renderLicense();
-  notice('גרסת בדיקה: הניסיון הסתיים, ועכשיו פועלת הגרסה החינמית.', 'warn');
+  notice(t('trialEnded'), 'warn');
   if (state.result) await scan(); else render();
 });
 
@@ -751,11 +787,11 @@ function renderLicense() {
   if (!st) return;
   $('lic').hidden = false;
   $('lic').className = `lic ${st.state}`;
-  if (st.state === 'purchased') $('licText').textContent = 'גרסה מלאה ✓';
-  else if (st.state === 'trial') $('licText').textContent = `גרסה מלאה · ניסיון חינם: עוד ${fmtNum(st.daysLeft)} ${st.daysLeft === 1 ? 'יום' : 'ימים'}`;
-  else $('licText').textContent = 'גרסה חינמית';
+  if (st.state === 'purchased') $('licText').textContent = t('licPurchased');
+  else if (st.state === 'trial') $('licText').textContent = t('licTrial', st.daysLeft);
+  else $('licText').textContent = t('licFree');
   $('upgradeBtn').hidden = st.state === 'purchased';
-  $('upgradeBtn').textContent = `שדרוג לגרסה המלאה · ${st.price}`;
+  $('upgradeBtn').textContent = t('upgradePrice', price());
   $('endTrialBtn').hidden = !st.testBuild || st.state === 'free';
 }
 
@@ -764,23 +800,23 @@ async function upgrade() {
   if (!st || st.state === 'purchased') return;
   const row = (name, free, paid) => `<tr><td>${name}</td><td>${free}</td><td>${paid}</td></tr>`;
   const body = `<table class="compare-plans">
-      <tr><th></th><th>חינם</th><th>גרסה מלאה</th></tr>
-      ${row('סריקה והשוואה', '✔', '✔')}
-      ${row('גיבוי של קבצים חסרים', `עד ${fmtNum(st.maxFiles)} קבצים או ${fmtBytes(st.maxBytes)} בכל פעם`, 'בלי גבול')}
-      ${row('החלפת קבצים שהשתנו, עם שמירת הגרסה הקודמת', '—', '✔')}
-      ${row('רשימת הקבצים במקור ובדיסק, ובחירה מה לגבות', '—', '✔')}
-      ${row('יומן הגיבויים ותאריך הכתיבה לדיסק', '—', '✔')}
+      <tr><th></th><th>${t('planFree')}</th><th>${t('planFull')}</th></tr>
+      ${row(t('planScan'), '✔', '✔')}
+      ${row(t('planMissing'), t('planLimit', st.maxFiles, st.maxBytes), t('planUnlimited'))}
+      ${row(t('planReplace'), '—', '✔')}
+      ${row(t('planLists'), '—', '✔')}
+      ${row(t('planLog'), '—', '✔')}
     </table>
-    <span class="muted">${esc(st.price)}, תשלום אחד, בלי מנוי. הקנייה דרך החנות של מייקרוסופט.${st.testBuild ? ' <b>גרסת בדיקה: הקנייה מדומה ולא עולה כסף.</b>' : ''}</span>`;
-  if (!(await ask('גרסה מלאה', body, st.testBuild ? 'קנה (קנייה מדומה)' : `קנה · ${st.price}`))) return;
+    <span class="muted">${esc(t('planNote', price()))}${st.testBuild ? ` <b>${t('planTestNote')}</b>` : ''}</span>`;
+  if (!(await ask(t('planTitle'), body, st.testBuild ? t('buyTest') : t('buy', price())))) return;
   const res = await api.buy();
   if (!res.ok) {
-    notice('הקנייה תיפתח כשהאפליקציה תפורסם בחנות של מייקרוסופט.', 'warn');
+    notice(t('noStore'), 'warn');
     return;
   }
   state.lic = res.status;
   renderLicense();
-  notice('<b>תודה! הגרסה המלאה פתוחה.</b>', 'ok');
+  notice(t('thanksHtml'), 'ok');
   // reload what the free version hid
   if (state.source && state.target && state.result) await scan();
   else {

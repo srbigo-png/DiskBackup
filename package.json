@@ -62,7 +62,18 @@
       "applicationId": "DiskBackup",
       "displayName": "גיבוי משלים",
       "languages": [
-        "he-IL"
+        "he-IL",
+        "en-US",
+        "es-ES",
+        "fr-FR",
+        "de-DE",
+        "ru-RU",
+        "ar-SA",
+        "pt-BR",
+        "zh-CN",
+        "ja-JP",
+        "it-IT",
+        "ko-KR"
       ],
       "backgroundColor": "transparent",
       "showNameOnTiles": true,

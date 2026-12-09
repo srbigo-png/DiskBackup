@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   endTrial: () => ipcRenderer.invoke('end-trial'),
   getExcluded: (source) => ipcRenderer.invoke('get-excluded', source),
   setExcluded: (source, excluded) => ipcRenderer.invoke('set-excluded', { source, excluded }),
-  backup: (source, target, items) => ipcRenderer.invoke('backup', { source, target, items }),
+  backup: (source, target, items, lang, log) => ipcRenderer.invoke('backup', { source, target, items, lang, log }),
   cancel: () => ipcRenderer.invoke('cancel'),
   openFolder: (dir) => ipcRenderer.invoke('open-folder', dir),
   onScanProgress: (fn) => ipcRenderer.on('scan-progress', (_e, p) => fn(p)),

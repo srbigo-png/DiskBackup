@@ -20,7 +20,7 @@ const path = require('path');
 const TRIAL_DAYS = 14;
 const FREE_MAX_FILES = 1000;
 const FREE_MAX_BYTES = 10 * 1024 ** 3; // 10 GB
-const PRICE = '6 דולר'; // shown in the window; the Store shows the real local price
+const PRICE_USD = 6; // shown in the window in the local number format; the Store shows the real local price
 const DAY = 24 * 60 * 60 * 1000;
 
 function makeLicense({ dir, isTestBuild = false, now = () => Date.now() }) {
@@ -58,7 +58,7 @@ function makeLicense({ dir, isTestBuild = false, now = () => Date.now() }) {
    */
   function status() {
     const s = load();
-    const base = { trialDays: TRIAL_DAYS, maxFiles: FREE_MAX_FILES, maxBytes: FREE_MAX_BYTES, price: PRICE, testBuild: isTestBuild };
+    const base = { trialDays: TRIAL_DAYS, maxFiles: FREE_MAX_FILES, maxBytes: FREE_MAX_BYTES, priceUsd: PRICE_USD, testBuild: isTestBuild };
     if (s.purchased) return { ...base, state: 'purchased', full: true, daysLeft: null };
     if (s.first == null) return { ...base, state: 'trial', full: true, daysLeft: TRIAL_DAYS };
     const latest = Math.max(now(), s.last ?? 0);
@@ -94,4 +94,4 @@ function makeLicense({ dir, isTestBuild = false, now = () => Date.now() }) {
   return { touch, status, overLimit, markPurchased, endTrial };
 }
 
-module.exports = { makeLicense, TRIAL_DAYS, FREE_MAX_FILES, FREE_MAX_BYTES, PRICE };
+module.exports = { makeLicense, TRIAL_DAYS, FREE_MAX_FILES, FREE_MAX_BYTES, PRICE_USD };

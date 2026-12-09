@@ -363,3 +363,12 @@ input[type=checkbox]:disabled { opacity: .35; cursor: default; }
 .compare-plans th, .compare-plans td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: center; }
 .compare-plans th:first-child, .compare-plans td:first-child { text-align: right; }
 .compare-plans th { color: var(--muted); font-weight: 600; }
+
+/* Left-to-right languages: mirror what the Hebrew layout aligns to the right. */
+html[dir="ltr"] .folder-path, html[dir="ltr"] .progress-file,
+html[dir="ltr"] .name, html[dir="ltr"] .stat,
+html[dir="ltr"] th, html[dir="ltr"] td, html[dir="ltr"] td.path,
+html[dir="ltr"] .compare-plans th:first-child, html[dir="ltr"] .compare-plans td:first-child { text-align: left; }
+html[dir="ltr"] .meta, html[dir="ltr"] .when { text-align: right; }
+html[dir="ltr"] .stat i { left: auto; right: 12px; }
+html[dir="ltr"] .twisty.closed { transform: rotate(-90deg); }

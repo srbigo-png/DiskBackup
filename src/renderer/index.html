@@ -7,16 +7,17 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- Text comes from locales/*.js: data-i18n = text, data-i18n-html = text with markup, data-i18n-title = tooltip -->
   <header class="topbar">
     <img class="app-icon" src="../../assets/icon.png" alt="">
     <div class="titles">
-      <h1>גיבוי משלים</h1>
-      <p>סורק, משווה ומגבה לדיסק החיצוני רק את מה שחסר או שונה</p>
+      <h1 data-i18n="appName"></h1>
+      <p data-i18n="tagline"></p>
     </div>
     <div class="lic" id="lic" hidden>
       <span class="lic-text" id="licText"></span>
-      <button class="btn small gold" id="upgradeBtn">שדרוג לגרסה המלאה</button>
-      <button class="btn small ghost" id="endTrialBtn" hidden title="קיים רק בגרסת בדיקה">בדיקה: סיים את הניסיון</button>
+      <button class="btn small gold" id="upgradeBtn" data-i18n="upgrade"></button>
+      <button class="btn small ghost" id="endTrialBtn" hidden data-i18n="endTrial" data-i18n-title="endTrialTip"></button>
     </div>
   </header>
 
@@ -26,10 +27,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       </div>
       <div class="folder-body">
-        <div class="folder-label">מקור · במחשב</div>
-        <div class="folder-path" id="sourcePath">לא נבחרה תיקייה</div>
+        <div class="folder-label" data-i18n="sourceLabel"></div>
+        <div class="folder-path" id="sourcePath" data-i18n="noFolder"></div>
       </div>
-      <button id="pickSource" class="btn ghost">בחר…</button>
+      <button id="pickSource" class="btn ghost" data-i18n="pick"></button>
     </div>
 
     <div class="flow" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -39,29 +40,29 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="3"/><circle cx="17" cy="12" r="1.4" class="led"/><path d="M6 12h6" class="slot"/></svg>
       </div>
       <div class="folder-body">
-        <div class="folder-label">יעד · דיסק חיצוני</div>
-        <div class="folder-path" id="targetPath">לא נבחרה תיקייה</div>
+        <div class="folder-label" data-i18n="targetLabel"></div>
+        <div class="folder-path" id="targetPath" data-i18n="noFolder"></div>
       </div>
-      <button id="pickTarget" class="btn ghost">בחר…</button>
+      <button id="pickTarget" class="btn ghost" data-i18n="pick"></button>
     </div>
 
     <button id="scanBtn" class="btn gold big" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
-      סרוק והשווה
+      <span data-i18n="scan"></span>
     </button>
   </section>
 
   <nav class="tabs" id="tabs" hidden>
-    <button class="tab active" data-tab="source">קבצים במקור <span class="count" id="cSource">0</span></button>
-    <button class="tab" data-tab="target">קבצים בדיסק <span class="count" id="cTarget">0</span></button>
-    <button class="tab" data-tab="compare">השוואה <span class="count" id="cCompare">0</span></button>
+    <button class="tab active" data-tab="source"><span data-i18n="tabSource"></span> <span class="count" id="cSource">0</span></button>
+    <button class="tab" data-tab="target"><span data-i18n="tabTarget"></span> <span class="count" id="cTarget">0</span></button>
+    <button class="tab" data-tab="compare"><span data-i18n="tabCompare"></span> <span class="count" id="cCompare">0</span></button>
   </nav>
 
   <section class="card progress" id="progress" hidden>
     <div class="progress-text" id="progressText"></div>
     <div class="bar"><div class="fill" id="progressFill"></div></div>
     <div class="progress-file" id="progressFile"></div>
-    <button id="cancelBtn" class="btn danger">ביטול</button>
+    <button id="cancelBtn" class="btn danger" data-i18n="cancel"></button>
   </section>
 
   <div class="notice" id="notice" hidden></div>
@@ -69,11 +70,11 @@
   <!-- tab 1: files in the source folder, the user picks what to back up -->
   <main class="card panel" id="pSource" hidden>
     <div class="panel-head">
-      <button class="btn small" id="allOn">סמן הכול</button>
-      <button class="btn small" id="allOff">בטל הכול</button>
-      <button class="btn small" id="refreshSource" title="קרא שוב את הקבצים שבתיקיית המקור">רענן</button>
+      <button class="btn small" id="allOn" data-i18n="checkAll"></button>
+      <button class="btn small" id="allOff" data-i18n="uncheckAll"></button>
+      <button class="btn small" id="refreshSource" data-i18n="refresh" data-i18n-title="refreshSourceTip"></button>
       <span class="info" id="sourceInfo"></span>
-      <span class="note">הבחירה נשמרת לפעם הבאה</span>
+      <span class="note" data-i18n="selectionSaved"></span>
     </div>
     <div class="scroll" id="tree"></div>
   </main>
@@ -81,59 +82,59 @@
   <!-- the two file lists in the free version -->
   <main class="card panel waiting locked-panel" id="pLocked" hidden>
     <p class="lock-ico">🔒</p>
-    <p><b>רשימות הקבצים במקור ובדיסק הן חלק מהגרסה המלאה.</b></p>
-    <p class="muted">בגרסה החינמית לחץ <b>סרוק והשווה</b>: הקבצים החסרים בדיסק יופיעו בלשונית "השוואה".</p>
-    <p><button class="btn gold" data-upgrade="1">שדרוג לגרסה המלאה</button></p>
+    <p><b data-i18n="lockedTitle"></b></p>
+    <p class="muted" data-i18n-html="lockedHintHtml"></p>
+    <p><button class="btn gold" data-upgrade="1" data-i18n="upgrade"></button></p>
   </main>
 
   <main class="card panel waiting" id="pSourceEmpty" hidden>
-    <p><b>עוד לא נבחרה תיקיית מקור.</b></p>
-    <p class="muted">לחץ <b>בחר…</b> ליד "מקור" כדי לראות את הקבצים שבה.</p>
+    <p><b data-i18n="noSourceTitle"></b></p>
+    <p class="muted" data-i18n-html="noSourceHintHtml"></p>
   </main>
 
   <!-- tab 2: files in the disk folder, read only -->
   <main class="card panel" id="pTarget" hidden>
     <div class="panel-head">
-      <button class="chip active" data-tf="all">הכול</button>
-      <button class="chip" data-tf="only">רק בדיסק</button>
+      <button class="chip active" data-tf="all" data-i18n="filterAll"></button>
+      <button class="chip" data-tf="only" data-i18n="onlyOnDisk"></button>
       <span class="chip-sep" aria-hidden="true"></span>
-      <span class="chip-label" id="dateLabel">נכתב לדיסק:</span>
-      <button class="chip active" data-td="all">תמיד</button>
-      <button class="chip" data-td="today">היום</button>
-      <button class="chip" data-td="7">7 ימים</button>
-      <button class="chip" data-td="30">30 יום</button>
-      <button class="btn small" id="refreshTarget" title="קרא שוב את הקבצים שבתיקייה בדיסק">רענן</button>
+      <span class="chip-label" id="dateLabel" data-i18n="writtenLabel"></span>
+      <button class="chip active" data-td="all" data-i18n="dateAlways"></button>
+      <button class="chip" data-td="today" data-i18n="dateToday"></button>
+      <button class="chip" data-td="7" data-i18n="date7"></button>
+      <button class="chip" data-td="30" data-i18n="date30"></button>
+      <button class="btn small" id="refreshTarget" data-i18n="refresh" data-i18n-title="refreshTargetTip"></button>
       <span class="info" id="targetInfo"></span>
-      <span class="note">קריאה בלבד · שום קובץ בדיסק לא נמחק</span>
+      <span class="note" data-i18n="readOnlyNote"></span>
     </div>
     <div class="scroll" id="ttree"></div>
   </main>
 
   <main class="card panel waiting" id="pTargetEmpty" hidden>
-    <p><b>עוד לא נבחרה תיקייה בדיסק.</b></p>
-    <p class="muted">לחץ <b>בחר…</b> ליד "יעד" כדי לראות את הקבצים שבדיסק.</p>
+    <p><b data-i18n="noTargetTitle"></b></p>
+    <p class="muted" data-i18n-html="noTargetHintHtml"></p>
   </main>
 
   <!-- tab 3: compare result -->
   <main class="card panel" id="pCompare" hidden>
     <div class="summary">
-      <button class="stat missing" data-filter="missing"><i></i><b id="sMissing">0</b><span>חסרים בדיסק</span></button>
-      <button class="stat changed" data-filter="changed"><i></i><b id="sChanged">0</b><span>שונים</span></button>
-      <button class="stat same" data-filter="same"><i></i><b id="sSame">0</b><span>זהים · מדלגים</span></button>
-      <button class="stat todo active" data-filter="todo"><i></i><b id="sBytes">0</b><span>לגיבוי</span></button>
+      <button class="stat missing" data-filter="missing"><i></i><b id="sMissing">0</b><span data-i18n="statMissing"></span></button>
+      <button class="stat changed" data-filter="changed"><i></i><b id="sChanged">0</b><span data-i18n="statChanged"></span></button>
+      <button class="stat same" data-filter="same"><i></i><b id="sSame">0</b><span data-i18n="statSame"></span></button>
+      <button class="stat todo active" data-filter="todo"><i></i><b id="sBytes">0</b><span data-i18n="statTodo"></span></button>
     </div>
     <div class="panel-head">
-      <label class="check-all"><input type="checkbox" id="checkAll" checked> סמן הכול</label>
+      <label class="check-all"><input type="checkbox" id="checkAll" checked> <span data-i18n="checkAll"></span></label>
       <span class="info" id="listInfo"></span>
       <button id="backupBtn" class="btn gold">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>
-        גבה את המסומנים
+        <span data-i18n="backupBtn"></span>
       </button>
     </div>
     <div class="scroll">
       <table>
         <thead>
-          <tr><th class="c-check"></th><th class="c-status">מצב</th><th>קובץ</th><th class="c-size">גודל</th><th class="c-date">תאריך שינוי</th></tr>
+          <tr><th class="c-check"></th><th class="c-status" data-i18n="colStatus"></th><th data-i18n="colFile"></th><th class="c-size" data-i18n="colSize"></th><th class="c-date" data-i18n="colDate"></th></tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
@@ -143,16 +144,16 @@
   </main>
 
   <main class="card panel waiting" id="pCompareEmpty" hidden>
-    <p><b>עוד לא נסרק.</b></p>
-    <p class="muted">סמן בלשונית "קבצים במקור" מה לגבות, בחר תיקייה בדיסק החיצוני, ולחץ <b>סרוק והשווה</b>.</p>
+    <p><b data-i18n="notScannedTitle"></b></p>
+    <p class="muted" data-i18n-html="notScannedHintHtml"></p>
   </main>
 
   <div class="empty" id="empty">
     <img class="hero-icon" src="../../assets/icon.png" alt="">
     <div class="hero-shadow" aria-hidden="true"></div>
-    <h2>גיבוי חכם, רק מה שחסר</h2>
-    <p>בחר תיקיית מקור ותיקייה בדיסק החיצוני, ולחץ <b>סרוק והשווה</b>.</p>
-    <p class="muted">שום קובץ לא יועתק לפני שתאשר. קבצים בדיסק שמוחלפים נשמרים בתיקייה <b>_גרסאות קודמות</b>, ולא נמחק כלום.</p>
+    <h2 data-i18n="heroTitle"></h2>
+    <p data-i18n-html="heroTextHtml"></p>
+    <p class="muted" data-i18n-html="heroNoteHtml"></p>
   </div>
 
   <div class="modal-back" id="modal" hidden>
@@ -160,13 +161,26 @@
       <h3 id="modalTitle"></h3>
       <div class="modal-body" id="modalBody"></div>
       <div class="modal-actions">
-        <button class="btn gold" id="modalOk">אישור</button>
+        <button class="btn gold" id="modalOk" data-i18n="ok"></button>
         <button class="btn" id="modalAlt" hidden></button>
-        <button class="btn ghost" id="modalCancel">ביטול</button>
+        <button class="btn ghost" id="modalCancel" data-i18n="cancel"></button>
       </div>
     </div>
   </div>
 
+  <script src="i18n.js"></script>
+  <script src="locales/he.js"></script>
+  <script src="locales/en.js"></script>
+  <script src="locales/es.js"></script>
+  <script src="locales/fr.js"></script>
+  <script src="locales/de.js"></script>
+  <script src="locales/ru.js"></script>
+  <script src="locales/ar.js"></script>
+  <script src="locales/pt.js"></script>
+  <script src="locales/zh.js"></script>
+  <script src="locales/ja.js"></script>
+  <script src="locales/it.js"></script>
+  <script src="locales/ko.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

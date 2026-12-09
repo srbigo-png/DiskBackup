@@ -8,19 +8,19 @@ const path = require('path');
 const crypto = require('crypto');
 
 // שם התיקייה בדיסק היעד שאליה עוברות גרסאות קודמות של קבצים שהוחלפו.
-const VERSIONS_DIR = '_גרסאות קודמות';
+const { DISK_NAMES, names } = require('./disknames');
+const VERSIONS_DIR = DISK_NAMES.he.versions; // default when no language is given
 
 // Backup log kept in the root of the disk folder: one line per copied file, readable in Notepad.
-const LOG_FILE = '_יומן גיבויים.txt';
-const LOG_HEADER = 'יומן גיבויים של "גיבוי משלים". כל שורה: תאריך ושעה, פעולה, קובץ, גודל בבתים.\n';
-const LOG_COPIED = 'הועתק';
-const LOG_REPLACED = 'הוחלף (הגרסה הקודמת נשמרה)';
+const LOG_FILE = DISK_NAMES.he.log;
+// Log texts come from the interface language; these are the fallback.
+const LOG_TEXTS = { header: 'DiskBackup backup log. Each line: date and time, action, file, size in bytes.', copied: 'Copied', replaced: 'Replaced (previous version kept)' };
 
 // תיקיות מערכת שלא סורקים ולא מגבים.
 const SKIP_NAMES = new Set([
   '$recycle.bin',
   'system volume information',
-  VERSIONS_DIR.toLowerCase(),
+  ...Object.values(DISK_NAMES).map((n) => n.versions.toLowerCase()),
 ]);
 
 // קבצי מערכת של Windows/Mac שלא מגבים ולא משווים.
@@ -32,7 +32,7 @@ const SKIP_FILES = new Set([
   'ehthumbs.db',
   'ehthumbs_vista.db',
   '.ds_store',
-  LOG_FILE.toLowerCase(),
+  ...Object.values(DISK_NAMES).map((n) => n.log.toLowerCase()),
 ]);
 
 // FAT32/exFAT שומרים זמן בדיוק של 2 שניות, לכן הפרש קטן מזה נחשב זהה.
@@ -137,7 +137,7 @@ async function hashFile(file, isCancelled) {
 
 class CancelledError extends Error {
   constructor() {
-    super('הפעולה בוטלה');
+    super('Cancelled');
     this.cancelled = true;
   }
 }
@@ -177,11 +177,11 @@ async function compare(source, target, { onProgress, isCancelled, excluded } = {
     if (isExcluded(key, excludedSet)) { excludedCount++; continue; }
     const d = dst.get(key);
     if (!d) {
-      items.push({ rel: s.rel, size: s.size, mtimeMs: s.mtimeMs, status: STATUS.MISSING, reason: 'חסר בדיסק' });
+      items.push({ rel: s.rel, size: s.size, mtimeMs: s.mtimeMs, status: STATUS.MISSING, reason: 'missing' });
     } else if (d.size !== s.size) {
-      items.push({ rel: s.rel, size: s.size, mtimeMs: s.mtimeMs, status: STATUS.CHANGED, reason: 'גודל שונה', targetRel: d.rel });
+      items.push({ rel: s.rel, size: s.size, mtimeMs: s.mtimeMs, status: STATUS.CHANGED, reason: 'size', targetRel: d.rel });
     } else if (Math.abs(d.mtimeMs - s.mtimeMs) <= MTIME_TOLERANCE_MS) {
-      items.push({ rel: s.rel, size: s.size, mtimeMs: s.mtimeMs, status: STATUS.SAME, reason: 'זהה' });
+      items.push({ rel: s.rel, size: s.size, mtimeMs: s.mtimeMs, status: STATUS.SAME, reason: 'same' });
     } else {
       const item = { rel: s.rel, size: s.size, mtimeMs: s.mtimeMs, status: null, reason: '', targetRel: d.rel };
       items.push(item);
@@ -202,16 +202,16 @@ async function compare(source, target, { onProgress, isCancelled, excluded } = {
       ]);
       if (a === b) {
         it.status = STATUS.SAME;
-        it.reason = 'זהה בתוכן (תאריך שונה)';
+        it.reason = 'sameContent';
       } else {
         it.status = STATUS.CHANGED;
-        it.reason = 'תוכן שונה';
+        it.reason = 'content';
       }
     } catch (err) {
       if (err.cancelled) throw err;
       // אם אי אפשר לקרוא - עדיף לגבות שוב מאשר לפספס
       it.status = STATUS.CHANGED;
-      it.reason = 'לא ניתן היה להשוות תוכן';
+      it.reason = 'unreadable';
       errors.push({ rel: it.rel, message: err.message });
     }
     hashedBytes += it.size;
@@ -256,9 +256,11 @@ async function freeBytes(dir) {
  * ההעתקה נעשית לקובץ זמני ורק בסוף מקבלת את השם האמיתי, כדי שניתוק באמצע לא ישאיר קובץ חצוי.
  */
 // noReplace (free version): a file that already exists on the disk is never touched.
-async function backup(source, target, items, { onProgress, isCancelled, noReplace } = {}) {
+// lang picks the names written on the disk; log = { header, copied, replaced } in that language.
+async function backup(source, target, items, { onProgress, isCancelled, noReplace, lang = 'he', log = {} } = {}) {
+  const texts = { ...LOG_TEXTS, ...log };
   const totalBytes = items.reduce((a, it) => a + it.size, 0);
-  const versionsRoot = path.join(target, VERSIONS_DIR, stamp());
+  const versionsRoot = path.join(target, findExisting(target, 'versions') || names(lang).versions, stamp());
   const result = { copied: 0, copiedRels: [], versioned: 0, failed: [], bytes: 0, cancelled: false, versionsRoot: null };
   let doneBytes = 0;
   const logLines = [];
@@ -273,7 +275,7 @@ async function backup(source, target, items, { onProgress, isCancelled, noReplac
     const to = path.join(target, it.targetRel || it.rel);
     const partial = to + '.diskbackup-partial';
     if (noReplace && fs.existsSync(to)) {
-      result.failed.push({ rel: it.rel, message: 'הקובץ כבר קיים בדיסק, והגרסה החינמית לא מחליפה קבצים' });
+      result.failed.push({ rel: it.rel, code: 'EXISTS', message: 'The file already exists on the disk' });
       doneBytes += it.size;
       continue;
     }
@@ -293,7 +295,7 @@ async function backup(source, target, items, { onProgress, isCancelled, noReplac
       await fsp.rename(partial, to);
       // Windows may give a replaced file the creation date of the old one ("file tunneling"),
       // so the log is the reliable record of when a file was written.
-      logLines.push([logStamp(), it.targetRel ? LOG_REPLACED : LOG_COPIED, (it.targetRel || it.rel).split(path.sep).join('/'), it.size].join('\t'));
+      logLines.push([logStamp(), it.targetRel ? texts.replaced : texts.copied, (it.targetRel || it.rel).split(path.sep).join('/'), it.size].join('\t'));
       result.copied++;
       result.copiedRels.push(it.rel);
       result.bytes += it.size;
@@ -306,7 +308,7 @@ async function backup(source, target, items, { onProgress, isCancelled, noReplac
   if (onProgress) onProgress({ done: items.length, total: items.length, bytes: doneBytes, totalBytes, rel: '' });
   if (logLines.length) {
     try {
-      await appendLog(target, logLines);
+      await appendLog(path.join(target, findExisting(target, 'log') || names(lang).log), texts.header, logLines);
     } catch (err) {
       result.logError = err.message;
     }
@@ -319,9 +321,14 @@ function logStamp(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-async function appendLog(target, lines) {
-  const file = path.join(target, LOG_FILE);
-  const head = fs.existsSync(file) ? '' : '\uFEFF' + LOG_HEADER; // BOM so Notepad shows Hebrew
+// The disk's versions folder or log under any language's name, if there is one.
+function findExisting(target, kind) {
+  for (const n of Object.values(DISK_NAMES)) if (fs.existsSync(path.join(target, n[kind]))) return n[kind];
+  return null;
+}
+
+async function appendLog(file, header, lines) {
+  const head = fs.existsSync(file) ? '' : '\uFEFF' + header + '\n'; // BOM so Notepad shows every language
   await fsp.appendFile(file, head + lines.join('\n') + '\n', 'utf8');
 }
 
@@ -332,7 +339,9 @@ async function appendLog(target, lines) {
 async function readBackupLog(target) {
   let text;
   try {
-    text = await fsp.readFile(path.join(target, LOG_FILE), 'utf8');
+    const name = findExisting(target, 'log');
+    if (!name) return [];
+    text = await fsp.readFile(path.join(target, name), 'utf8');
   } catch {
     return [];
   }

@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { compare, backup, VERSIONS_DIR } = require('../src/main/engine');
+const { compare, backup, readBackupLog, VERSIONS_DIR } = require('../src/main/engine');
 
 const WORK = path.join(__dirname, '..', 'work', 'engine-test');
 
@@ -63,6 +63,26 @@ test('השוואה מזהה חסר, שונה וזהה, וגיבוי משלים �
   // סריקה שנייה: הכול זהה
   const r2 = await compare(src, dst);
   assert.strictEqual(r2.summary.missing + r2.summary.changed, 0);
+
+  fs.rmSync(WORK, { recursive: true, force: true });
+});
+
+test('backup writes a log on the disk; the log is read back and never compared', async () => {
+  fs.rmSync(WORK, { recursive: true, force: true });
+  const src = path.join(WORK, 'src');
+  const dst = path.join(WORK, 'dst');
+  write(path.join(src, 'a.txt'), 'a');
+  write(path.join(src, 'sub', 'b.txt'), 'bb');
+
+  const r = await compare(src, dst);
+  await backup(src, dst, r.items);
+  const log = await readBackupLog(dst);
+  assert.deepStrictEqual(log.map(([key]) => key).sort(), ['a.txt', 'sub/b.txt']);
+  assert.ok(log.every(([, at]) => Math.abs(Date.now() - at) < 60000));
+
+  const r2 = await compare(src, dst);
+  assert.strictEqual(r2.onlyInTarget, 0); // the log file is not counted as a disk-only file
+  assert.ok(r2.targetFiles.every((f) => typeof f.birthtimeMs === 'number'));
 
   fs.rmSync(WORK, { recursive: true, force: true });
 });

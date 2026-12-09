@@ -126,6 +126,8 @@ ipcMain.handle('backup', async (_e, { source, target, items }) => {
   }
 });
 
+ipcMain.handle('read-log', (_e, dir) => (dir ? engine.readBackupLog(dir) : []));
+
 ipcMain.handle('cancel', () => { cancelFlag = true; });
 
 ipcMain.handle('open-folder', (_e, dir) => shell.openPath(dir));

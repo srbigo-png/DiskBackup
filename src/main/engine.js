@@ -10,6 +10,12 @@ const crypto = require('crypto');
 // שם התיקייה בדיסק היעד שאליה עוברות גרסאות קודמות של קבצים שהוחלפו.
 const VERSIONS_DIR = '_גרסאות קודמות';
 
+// Backup log kept in the root of the disk folder: one line per copied file, readable in Notepad.
+const LOG_FILE = '_יומן גיבויים.txt';
+const LOG_HEADER = 'יומן גיבויים של "גיבוי משלים". כל שורה: תאריך ושעה, פעולה, קובץ, גודל בבתים.\n';
+const LOG_COPIED = 'הועתק';
+const LOG_REPLACED = 'הוחלף (הגרסה הקודמת נשמרה)';
+
 // תיקיות מערכת שלא סורקים ולא מגבים.
 const SKIP_NAMES = new Set([
   '$recycle.bin',
@@ -26,6 +32,7 @@ const SKIP_FILES = new Set([
   'ehthumbs.db',
   'ehthumbs_vista.db',
   '.ds_store',
+  LOG_FILE.toLowerCase(),
 ]);
 
 // FAT32/exFAT שומרים זמן בדיוק של 2 שניות, לכן הפרש קטן מזה נחשב זהה.
@@ -60,7 +67,8 @@ function isExcluded(key, excluded) {
 async function listSource(source, { onFile, isCancelled } = {}) {
   const errors = [];
   const files = await walk(source, { onFile, isCancelled, errors });
-  const list = [...files.values()].map(({ rel, size }) => ({ rel, size }));
+  // birthtime = when the file was created on this disk, i.e. when it was written there
+  const list = [...files.values()].map(({ rel, size, birthtimeMs }) => ({ rel, size, birthtimeMs }));
   return { files: list, errors };
 }
 
@@ -103,7 +111,7 @@ async function walk(root, { onFile, isCancelled, errors } = {}) {
       stats.forEach((r, j) => {
         const rel = batch[j];
         if (r.status === 'fulfilled') {
-          files.set(keyOf(rel), { rel, size: r.value.size, mtimeMs: r.value.mtimeMs });
+          files.set(keyOf(rel), { rel, size: r.value.size, mtimeMs: r.value.mtimeMs, birthtimeMs: r.value.birthtimeMs });
           if (onFile) onFile(files.size);
         } else if (errors) {
           errors.push({ rel, message: r.reason.message });
@@ -215,7 +223,7 @@ async function compare(source, target, { onProgress, isCancelled, excluded } = {
 
   items.sort((a, b) => a.rel.localeCompare(b.rel, 'he'));
   // every file on the disk side, for the "files on the disk" tab (the renderer sorts the trees)
-  const targetFiles = [...dst.values()].map(({ rel, size }) => ({ rel, size }));
+  const targetFiles = [...dst.values()].map(({ rel, size, birthtimeMs }) => ({ rel, size, birthtimeMs }));
   return { source, target, items, errors, onlyInTarget, excludedCount, sourceFiles, targetFiles, summary: summarize(items) };
 }
 
@@ -252,6 +260,7 @@ async function backup(source, target, items, { onProgress, isCancelled } = {}) {
   const versionsRoot = path.join(target, VERSIONS_DIR, stamp());
   const result = { copied: 0, copiedRels: [], versioned: 0, failed: [], bytes: 0, cancelled: false, versionsRoot: null };
   let doneBytes = 0;
+  const logLines = [];
 
   await fsp.mkdir(target, { recursive: true });
 
@@ -276,6 +285,9 @@ async function backup(source, target, items, { onProgress, isCancelled } = {}) {
         result.versionsRoot = versionsRoot;
       }
       await fsp.rename(partial, to);
+      // Windows may give a replaced file the creation date of the old one ("file tunneling"),
+      // so the log is the reliable record of when a file was written.
+      logLines.push([logStamp(), it.targetRel ? LOG_REPLACED : LOG_COPIED, (it.targetRel || it.rel).split(path.sep).join('/'), it.size].join('\t'));
       result.copied++;
       result.copiedRels.push(it.rel);
       result.bytes += it.size;
@@ -286,7 +298,46 @@ async function backup(source, target, items, { onProgress, isCancelled } = {}) {
     doneBytes += it.size;
   }
   if (onProgress) onProgress({ done: items.length, total: items.length, bytes: doneBytes, totalBytes, rel: '' });
+  if (logLines.length) {
+    try {
+      await appendLog(target, logLines);
+    } catch (err) {
+      result.logError = err.message;
+    }
+  }
   return result;
 }
 
-module.exports = { walk, listSource, isExcluded, compare, backup, hashFile, freeBytes, summarize, keyOf, STATUS, VERSIONS_DIR, SKIP_FILES, CancelledError };
+function logStamp(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+async function appendLog(target, lines) {
+  const file = path.join(target, LOG_FILE);
+  const head = fs.existsSync(file) ? '' : '\uFEFF' + LOG_HEADER; // BOM so Notepad shows Hebrew
+  await fsp.appendFile(file, head + lines.join('\n') + '\n', 'utf8');
+}
+
+/**
+ * Reads the backup log of a disk folder.
+ * Returns [key, timeMs, action] for the latest entry of every file (empty if there is no log).
+ */
+async function readBackupLog(target) {
+  let text;
+  try {
+    text = await fsp.readFile(path.join(target, LOG_FILE), 'utf8');
+  } catch {
+    return [];
+  }
+  const latest = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\t([^\t]+)\t([^\t]+)/.exec(line);
+    if (!m) continue;
+    const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+    latest.set(keyOf(m[8].split('/').join(path.sep)), [at, m[7]]);
+  }
+  return [...latest].map(([key, [at, action]]) => [key, at, action]);
+}
+
+module.exports = { walk, listSource, isExcluded, compare, backup, readBackupLog, LOG_FILE, hashFile, freeBytes, summarize, keyOf, STATUS, VERSIONS_DIR, SKIP_FILES, CancelledError };

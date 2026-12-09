@@ -7,9 +7,6 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="glow glow-a" aria-hidden="true"></div>
-  <div class="glow glow-b" aria-hidden="true"></div>
-
   <header class="topbar">
     <img class="app-icon" src="../../assets/icon.png" alt="">
     <div class="titles">
@@ -49,12 +46,10 @@
     </button>
   </section>
 
-  <section class="summary" id="summary" hidden>
-    <button class="stat missing" data-filter="missing"><i></i><b id="sMissing">0</b><span>חסרים בדיסק</span></button>
-    <button class="stat changed" data-filter="changed"><i></i><b id="sChanged">0</b><span>שונים</span></button>
-    <button class="stat same" data-filter="same"><i></i><b id="sSame">0</b><span>זהים · מדלגים</span></button>
-    <button class="stat todo active" data-filter="todo"><i></i><b id="sBytes">0</b><span>לגיבוי</span></button>
-  </section>
+  <nav class="tabs" id="tabs" hidden>
+    <button class="tab active" data-tab="source">קבצים במקור <span class="count" id="cSource">0</span></button>
+    <button class="tab" data-tab="compare">השוואה <span class="count" id="cCompare">0</span></button>
+  </nav>
 
   <section class="card progress" id="progress" hidden>
     <div class="progress-text" id="progressText"></div>
@@ -65,16 +60,35 @@
 
   <div class="notice" id="notice" hidden></div>
 
-  <main class="card list" id="listWrap" hidden>
-    <div class="list-head">
-      <label class="check-all"><input type="checkbox" id="checkAll" checked><span class="box"></span> סמן הכול</label>
-      <span id="listInfo"></span>
+  <!-- tab 1: files in the source folder, the user picks what to back up -->
+  <main class="card panel" id="pSource" hidden>
+    <div class="panel-head">
+      <button class="btn small" id="allOn">סמן הכול</button>
+      <button class="btn small" id="allOff">בטל הכול</button>
+      <button class="btn small" id="refreshSource" title="קרא שוב את הקבצים שבתיקיית המקור">רענן</button>
+      <span class="info" id="sourceInfo"></span>
+      <span class="note">הבחירה נשמרת לפעם הבאה</span>
+    </div>
+    <div class="scroll" id="tree"></div>
+  </main>
+
+  <!-- tab 2: compare result -->
+  <main class="card panel" id="pCompare" hidden>
+    <div class="summary">
+      <button class="stat missing" data-filter="missing"><i></i><b id="sMissing">0</b><span>חסרים בדיסק</span></button>
+      <button class="stat changed" data-filter="changed"><i></i><b id="sChanged">0</b><span>שונים</span></button>
+      <button class="stat same" data-filter="same"><i></i><b id="sSame">0</b><span>זהים · מדלגים</span></button>
+      <button class="stat todo active" data-filter="todo"><i></i><b id="sBytes">0</b><span>לגיבוי</span></button>
+    </div>
+    <div class="panel-head">
+      <label class="check-all"><input type="checkbox" id="checkAll" checked> סמן הכול</label>
+      <span class="info" id="listInfo"></span>
       <button id="backupBtn" class="btn gold">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>
         גבה את המסומנים
       </button>
     </div>
-    <div class="table-wrap">
+    <div class="scroll">
       <table>
         <thead>
           <tr><th class="c-check"></th><th class="c-status">מצב</th><th>קובץ</th><th class="c-size">גודל</th><th class="c-date">תאריך שינוי</th></tr>
@@ -82,6 +96,12 @@
         <tbody id="rows"></tbody>
       </table>
     </div>
+    <div class="skipped" id="skipped" hidden></div>
+  </main>
+
+  <main class="card panel waiting" id="pCompareEmpty" hidden>
+    <p><b>עוד לא נסרק.</b></p>
+    <p class="muted">סמן בלשונית "קבצים במקור" מה לגבות, בחר תיקייה בדיסק החיצוני, ולחץ <b>סרוק והשווה</b>.</p>
   </main>
 
   <div class="empty" id="empty">

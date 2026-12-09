@@ -67,6 +67,25 @@ test('השוואה מזהה חסר, שונה וזהה, וגיבוי משלים �
   fs.rmSync(WORK, { recursive: true, force: true });
 });
 
+test('unchecked files and folders are not compared; new files in an unchecked folder stay out', async () => {
+  fs.rmSync(WORK, { recursive: true, force: true });
+  const src = path.join(WORK, 'src');
+  const dst = path.join(WORK, 'dst');
+  write(path.join(src, 'keep.txt'), 'a');
+  write(path.join(src, 'skip.txt'), 'b');
+  write(path.join(src, 'Old', 'x.txt'), 'c');
+  write(path.join(src, 'Old', 'added-later.txt'), 'd');
+  write(path.join(src, 'New', 'y.txt'), 'e');
+
+  const r = await compare(src, dst, { excluded: ['skip.txt', 'old'] });
+  const rels = r.items.map((it) => it.rel.split(path.sep).join('/')).sort();
+  assert.deepStrictEqual(rels, ['New/y.txt', 'keep.txt']);
+  assert.strictEqual(r.excludedCount, 3);
+  assert.strictEqual(r.sourceFiles.length, 5);
+
+  fs.rmSync(WORK, { recursive: true, force: true });
+});
+
 test('קבצי מערכת (desktop.ini, Thumbs.db) לא נסרקים, לא מועתקים ולא נדרסים', async () => {
   fs.rmSync(WORK, { recursive: true, force: true });
   const src = path.join(WORK, 'src');

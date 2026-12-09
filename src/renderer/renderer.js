@@ -17,7 +17,8 @@ const state = {
   open: new Set(),       // keys of expanded folders
   ttree: null,           // root node of the disk (target) tree, read only
   topen: new Set(),      // expanded folders in the disk tree
-  tfilter: 'all',        // 'all' | 'only' (only files that are not in the source)
+  tfilter: 'all',        // 'all' | 'only' (only files that are not in the source) | 'dupes' (files that are on the disk more than once)
+  tdupes: new Set(),     // keys of disk files that have an identical twin on the disk (from the last scan, full version)
   tdate: 'all',          // 'all' | 'today' | '7' | '30': when the file was written to the disk
   tlog: new Map(),       // key -> { at, action } from the backup log on the disk
   lic: null,             // license status from the main process (trial / free / purchased)
@@ -53,6 +54,7 @@ function price() {
 function errText(res) { return res.code && L['err' + res.code] !== undefined ? t('err' + res.code, ...(res.args || [])) : res.error; }
 const REASON = { missing: 'rMissing', size: 'rSize', same: 'rSame', sameContent: 'rSameContent', content: 'rContent', unreadable: 'rUnreadable', locked: 'rLocked', backedUp: 'rBackedUp' };
 function reasonHtml(it) {
+  if (it.reason === 'elsewhere') return `<span class="reason">${esc(t('rElsewhere'))}: <bdi>${esc(it.foundAt)}</bdi></span>`;
   const r = it.reason ? (REASON[it.reason] ? t(REASON[it.reason]) : it.reason) : '';
   return r && r !== STATUS_LABEL[it.status] ? `<span class="reason">${esc(r)}</span>` : '';
 }
@@ -336,9 +338,11 @@ function dateFrom() {
 function renderTargetTree() {
   const root = state.ttree;
   if (!root) return;
+  if (state.tfilter === 'dupes' && !state.tdupes.size) state.tfilter = 'all';
   const onlyMode = state.tfilter === 'only';
+  const dupesMode = state.tfilter === 'dupes';
   const from = dateFrom();
-  const fileMatch = (f) => (!onlyMode || !f.inSource) && f.written >= from;
+  const fileMatch = (f) => (!onlyMode || !f.inSource) && (!dupesMode || state.tdupes.has(f.key)) && f.written >= from;
   // files matching both filters under each folder (one pass)
   const match = new Map();
   let matchBytes = 0;
@@ -351,7 +355,7 @@ function renderTargetTree() {
     match.set(n.key, c);
     return c;
   })(root);
-  const filtered = onlyMode || from > 0;
+  const filtered = onlyMode || dupesMode || from > 0;
 
   const out = [];
   (function draw(n) {
@@ -393,6 +397,8 @@ function renderTargetTree() {
   $('targetInfo').textContent = info;
   $('cTarget').textContent = fmtNum(root.fileCount);
   document.querySelectorAll('.chip[data-tf]').forEach((c) => c.classList.toggle('active', c.dataset.tf === state.tfilter));
+  $('dupesChip').hidden = !state.tdupes.size;
+  $('dupesChip').textContent = t('dupesChip', state.tdupes.size);
   document.querySelectorAll('.chip[data-td]').forEach((c) => c.classList.toggle('active', c.dataset.td === state.tdate));
 }
 
@@ -570,6 +576,22 @@ function render() {
     : '';
 }
 
+// Identical files and folders in the source (full version). Information only: nothing is deleted.
+function renderDupes(d) {
+  const box = $('dupes');
+  const n = d ? d.files.length + d.folders.length : 0;
+  box.hidden = !n;
+  if (!n) { box.innerHTML = ''; return; }
+  const LIMIT = 100;
+  const rows = [
+    ...d.folders.map((g) => `<li>📁 ${g.rels.map((r) => `<bdi>${esc(r)}</bdi>`).join(' ⇄ ')} <span class="muted">(${t('files', g.count)} · ${fmtBytes(g.size)})</span></li>`),
+    ...d.files.map((g) => `<li>${g.rels.map((r) => `<bdi>${esc(r)}</bdi>`).join(' ⇄ ')} <span class="muted">(${fmtBytes(g.size)})</span></li>`),
+  ];
+  box.innerHTML = `<details><summary>${t('dupesTitle', d.folders.length, d.files.length, d.wasted)}</summary>` +
+    `<p>${t('dupesNote')}</p><ul>${rows.slice(0, LIMIT).join('')}</ul>` +
+    (rows.length > LIMIT ? `<p>${t('more', rows.length - LIMIT)}</p>` : '') + '</details>';
+}
+
 async function scan() {
   state.running = true;
   state.result = null;
@@ -586,6 +608,7 @@ async function scan() {
 
   // the scan read the source again, so the tree shows files added since the last time
   if (res.sourceFiles) setTree(res.sourceFiles);
+  state.tdupes = new Set(res.targetDupes || []);
   if (res.targetFiles) setTargetTree(res.targetFiles);
 
   res.items.forEach((it) => {
@@ -605,6 +628,8 @@ async function scan() {
   } else {
     parts.push(t('foundHtml', res.summary.missing, res.summary.changed));
   }
+  const elsewhere = res.items.filter((it) => it.reason === 'elsewhere').length;
+  if (elsewhere) parts.push(`<br>${t('elsewhereNote', elsewhere)}`);
   if (res.onlyInTarget) parts.push(`<br>${t('onlyInTarget', res.onlyInTarget)}`);
   if (res.freeBytes != null) parts.push(`<br>${t('freeSpace', res.freeBytes)}`);
   if (res.errors.length) {
@@ -612,6 +637,7 @@ async function scan() {
   }
   const allDone = res.items.length > 0 && res.summary.missing + res.summary.changed === 0;
   notice(parts.join(''), res.errors.length || res.items.length === 0 ? 'warn' : (allDone ? 'ok' : ''));
+  renderDupes(res.dupes);
   render();
 }
 
@@ -735,6 +761,7 @@ api.onScanProgress((p) => {
   if (p.phase === 'list') setProgress(t('progList', p.count), null);
   else if (p.phase === 'scan-source') setProgress(t('progScanSource', p.count), null);
   else if (p.phase === 'scan-target') setProgress(t('progScanTarget', p.count), null);
+  else if (p.phase === 'dupes') setProgress(t('progDupes', p.count), null, p.rel);
   else if (p.phase === 'hash') {
     setProgress(t('progHash', p.done, p.total), p.totalBytes ? p.bytes / p.totalBytes : p.done / p.total, p.rel);
   }
@@ -806,6 +833,7 @@ async function upgrade() {
       ${row(t('planMissing'), t('planLimit', st.maxFiles, st.maxBytes), t('planUnlimited'))}
       ${row(t('planReplace'), '—', '✔')}
       ${row(t('planLists'), '—', '✔')}
+      ${row(t('planDupes'), '—', '✔')}
       ${row(t('planLog'), '—', '✔')}
     </table>
     <span class="muted">${esc(t('planNote', price()))}${st.testBuild ? ` <b>${t('planTestNote')}</b>` : ''}</span>`;

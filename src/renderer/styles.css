@@ -372,3 +372,9 @@ html[dir="ltr"] .compare-plans th:first-child, html[dir="ltr"] .compare-plans td
 html[dir="ltr"] .meta, html[dir="ltr"] .when { text-align: right; }
 html[dir="ltr"] .stat i { left: auto; right: 12px; }
 html[dir="ltr"] .twisty.closed { transform: rotate(-90deg); }
+
+/* duplicates in the source: a closed list under the compare table */
+#dupes summary { cursor: pointer; color: var(--text, inherit); font-weight: 600; }
+#dupes ul { margin: 6px 0 0; padding-inline-start: 18px; max-height: 180px; overflow: auto; }
+#dupes li { margin: 2px 0; unicode-bidi: plaintext; }
+#dupes bdi { font-family: "Cascadia Code", Consolas, monospace; }

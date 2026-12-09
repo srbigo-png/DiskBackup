@@ -108,11 +108,12 @@ ipcMain.handle('scan', async (_e, { source, target, excluded }) => {
   try {
     const res = await engine.compare(source, target, {
       excluded,
+      dedupe: license.status().full, // duplicates are part of the full version
       isCancelled: () => cancelFlag,
       onProgress: (p) => send('scan-progress', p),
     });
     res.freeBytes = await engine.freeBytes(target);
-    if (!license.status().full) { delete res.sourceFiles; delete res.targetFiles; }
+    if (!license.status().full) { delete res.sourceFiles; delete res.targetFiles; delete res.dupes; delete res.targetDupes; }
     return res;
   } catch (err) {
     return err.cancelled ? { cancelled: true } : { error: err.message };

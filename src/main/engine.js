@@ -149,7 +149,8 @@ class CancelledError extends Error {
  * כלל ההשוואה: גודל שונה = שונה. גודל ותאריך זהים = זהה.
  * גודל זהה ותאריך שונה = בודקים תוכן (SHA-256) ומחליטים לפיו.
  */
-async function compare(source, target, { onProgress, isCancelled, excluded } = {}) {
+// dedupe (full version): find files already on the disk under another name, and duplicates on each side.
+async function compare(source, target, { onProgress, isCancelled, excluded, dedupe } = {}) {
   const excludedSet = new Set(excluded || []);
   const report = (phase, data) => onProgress && onProgress({ phase, ...data });
   const errors = [];
@@ -219,14 +220,155 @@ async function compare(source, target, { onProgress, isCancelled, excluded } = {
     hashedBytes += it.size;
   }
 
-  // קבצים שקיימים רק בדיסק - לא נוגעים בהם, רק סופרים
+  let dupes = null;
+  let targetDupes = null;
+  if (dedupe) {
+    const hasher = makeHasher({ source, target, isCancelled, report, errors });
+    await findMoved(items, src, dst, hasher);
+    dupes = await findDuplicates(src, 'src', hasher);
+    targetDupes = (await findDuplicates(dst, 'dst', hasher, { filesOnly: true })).files.flatMap((g) => g.rels.map(keyOf));
+  }
+
+  // files only on the disk: never touched, only counted
   let onlyInTarget = 0;
   for (const key of dst.keys()) if (!src.has(key)) onlyInTarget++;
 
   items.sort((a, b) => a.rel.localeCompare(b.rel, 'he'));
   // every file on the disk side, for the "files on the disk" tab (the renderer sorts the trees)
   const targetFiles = [...dst.values()].map(({ rel, size, birthtimeMs }) => ({ rel, size, birthtimeMs }));
-  return { source, target, items, errors, onlyInTarget, excludedCount, sourceFiles, targetFiles, summary: summarize(items) };
+  return { source, target, items, errors, onlyInTarget, excludedCount, sourceFiles, targetFiles, dupes, targetDupes, summary: summarize(items) };
+}
+
+// ---- Duplicates -------------------------------------------------------------
+// Two steps, so it stays fast and never skips a file by mistake:
+// 1. size + modified date (the modified date survives copying; the creation date does not),
+// 2. a SHA-256 fingerprint, only for the files that matched in step 1.
+// Empty files are ignored: all of them are "identical".
+
+// Fingerprints with a cache, so no file is read twice in one scan.
+function makeHasher({ source, target, isCancelled, report, errors }) {
+  const cache = new Map();
+  let done = 0;
+  return async (side, rel) => {
+    const k = side + '|' + keyOf(rel);
+    if (cache.has(k)) return cache.get(k);
+    report('dupes', { count: ++done, rel });
+    let h = null;
+    try {
+      h = await hashFile(path.join(side === 'src' ? source : target, rel), isCancelled);
+    } catch (err) {
+      if (err.cancelled) throw err;
+      errors.push({ rel, message: err.message });
+    }
+    cache.set(k, h);
+    return h;
+  };
+}
+
+const closeTime = (a, b) => Math.abs(a - b) <= MTIME_TOLERANCE_MS;
+
+// A missing file whose content is already on the disk under another path (moved or renamed):
+// it is not copied again. Only disk files that are not in the source can be such a copy.
+async function findMoved(items, src, dst, hash) {
+  const bySize = new Map();
+  for (const [key, d] of dst) {
+    if (src.has(key) || d.size === 0) continue;
+    if (!bySize.has(d.size)) bySize.set(d.size, []);
+    bySize.get(d.size).push(d);
+  }
+  if (!bySize.size) return;
+  for (const it of items) {
+    if (it.status !== STATUS.MISSING || it.size === 0) continue;
+    const cands = (bySize.get(it.size) || []).filter((d) => closeTime(d.mtimeMs, it.mtimeMs));
+    if (!cands.length) continue;
+    const h = await hash('src', it.rel);
+    if (!h) continue;
+    for (const d of cands) {
+      if ((await hash('dst', d.rel)) === h) {
+        it.status = STATUS.SAME;
+        it.reason = 'elsewhere';
+        it.foundAt = d.rel;
+        break;
+      }
+    }
+  }
+}
+
+// Groups of identical files on one side, and folders whose whole content is identical.
+// Returns { files: [{ size, rels }], folders: [{ rels, count, size }], wasted }.
+async function findDuplicates(entries, side, hash, { filesOnly = false } = {}) {
+  // step 1: same size and same modified second
+  const groups = new Map();
+  for (const e of entries.values()) {
+    if (e.size === 0) continue;
+    const k = e.size + '|' + Math.floor(e.mtimeMs / 1000);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
+  }
+  // step 2: fingerprint only the candidates
+  const fileHash = new Map(); // key -> fingerprint, for files that have a twin
+  const byHash = new Map();
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    for (const e of g) {
+      const h = await hash(side, e.rel);
+      if (!h) continue;
+      const hk = e.size + '|' + h;
+      if (!byHash.has(hk)) byHash.set(hk, []);
+      byHash.get(hk).push(e);
+    }
+  }
+  let files = [];
+  for (const [hk, list] of byHash) {
+    if (list.length < 2) continue;
+    for (const e of list) fileHash.set(keyOf(e.rel), hk);
+    files.push({ size: list[0].size, rels: list.map((e) => e.rel).sort() });
+  }
+  let folders = [];
+  if (!filesOnly && files.length) folders = duplicateFolders(entries, fileHash);
+  // files inside a reported duplicate folder are already covered by that folder
+  if (folders.length) {
+    const inside = folders.flatMap((g) => g.rels.map((r) => keyOf(r) + '/'));
+    const covered = (rel) => { const k = keyOf(rel); return inside.some((d) => k.startsWith(d)); };
+    files = files.filter((g) => !g.rels.every(covered));
+  }
+  files.sort((a, b) => b.size * (b.rels.length - 1) - a.size * (a.rels.length - 1));
+  const wasted = files.reduce((a, g) => a + g.size * (g.rels.length - 1), 0)
+    + folders.reduce((a, g) => a + g.size * (g.rels.length - 1), 0);
+  return { files, folders, wasted };
+}
+
+// A folder is a duplicate of another when every file in it has a twin at the same inner path.
+function duplicateFolders(entries, fileHash) {
+  const info = new Map(); // folder key -> { rel, parts: [], all: bool, size }
+  for (const e of entries.values()) {
+    const k = keyOf(e.rel);
+    const hk = fileHash.get(k);
+    const parts = e.rel.split(/[\\/]/);
+    for (let i = 1; i < parts.length; i++) {
+      const dirRel = parts.slice(0, i).join(path.sep);
+      const dk = keyOf(dirRel);
+      let f = info.get(dk);
+      if (!f) { f = { rel: dirRel, parts: [], all: true, size: 0 }; info.set(dk, f); }
+      if (!f.all) continue;
+      if (!hk) { f.all = false; f.parts = null; continue; }
+      f.parts.push(parts.slice(i).join('/').toLowerCase() + ':' + hk);
+      f.size += e.size;
+    }
+  }
+  const bySig = new Map();
+  for (const f of info.values()) {
+    if (!f.all || !f.parts.length) continue;
+    const sig = crypto.createHash('sha1').update(f.parts.sort().join('\n')).digest('hex');
+    if (!bySig.has(sig)) bySig.set(sig, []);
+    bySig.get(sig).push(f);
+  }
+  let groups = [...bySig.values()].filter((g) => g.length > 1)
+    .map((g) => ({ rels: g.map((f) => f.rel).sort(), count: g[0].parts.length, size: g[0].size }));
+  // keep only the top level: drop a group whose folders all sit inside folders of a bigger group
+  const tops = groups.flatMap((g) => g.rels.map((r) => keyOf(r) + '/'));
+  groups = groups.filter((g) => !g.rels.every((r) => tops.some((d) => keyOf(r).startsWith(d))));
+  return groups.sort((a, b) => b.size - a.size);
 }
 
 function summarize(items) {

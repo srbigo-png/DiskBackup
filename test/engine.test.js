@@ -147,3 +147,43 @@ test('free version (noReplace): an existing file on the disk is never touched', 
 
   fs.rmSync(WORK, { recursive: true, force: true });
 });
+
+test('duplicates: a moved file is not copied again; folder and file twins are found; same size and date but other content is not a twin', async () => {
+  fs.rmSync(WORK, { recursive: true, force: true });
+  const src = path.join(WORK, 'src');
+  const dst = path.join(WORK, 'dst');
+  const t0 = new Date('2026-01-01T10:00:00Z');
+
+  // moved: on the disk under an old folder name, in the source under a new one
+  write(path.join(src, 'new place', 'photo.jpg'), 'PHOTO-1', t0);
+  write(path.join(dst, 'old place', 'photo.jpg'), 'PHOTO-1', t0);
+  // same size and date, different content: must still be backed up
+  write(path.join(src, 'burst', 'a.jpg'), 'AAAA', t0);
+  write(path.join(dst, 'other', 'b.jpg'), 'BBBB', t0);
+  // a duplicate folder and a duplicate file in the source
+  write(path.join(src, 'Docs', 'x.txt'), 'xx-content', t0);
+  write(path.join(src, 'Docs', 'sub', 'y.txt'), 'yy-content', t0);
+  write(path.join(src, 'Docs - copy', 'x.txt'), 'xx-content', t0);
+  write(path.join(src, 'Docs - copy', 'sub', 'y.txt'), 'yy-content', t0);
+  write(path.join(src, 'one.bin'), 'same-bytes', t0);
+  write(path.join(src, 'two.bin'), 'same-bytes', t0);
+
+  const res = await compare(src, dst, { dedupe: true });
+  const by = Object.fromEntries(res.items.map((it) => [it.rel.split(path.sep).join('/'), it]));
+  assert.strictEqual(by['new place/photo.jpg'].reason, 'elsewhere');
+  assert.strictEqual(by['new place/photo.jpg'].status, 'same');
+  assert.strictEqual(by['new place/photo.jpg'].foundAt.split(path.sep).join('/'), 'old place/photo.jpg');
+  assert.strictEqual(by['burst/a.jpg'].status, 'missing');
+
+  assert.strictEqual(res.dupes.folders.length, 1);
+  assert.deepStrictEqual(res.dupes.folders[0].rels, ['Docs', 'Docs - copy']);
+  // the files inside the duplicate folders are not listed again; one.bin and two.bin are
+  assert.strictEqual(res.dupes.files.length, 1);
+  assert.deepStrictEqual(res.dupes.files[0].rels, ['one.bin', 'two.bin']);
+
+  // without dedupe (free version) nothing changes
+  const plain = await compare(src, dst, {});
+  assert.strictEqual(plain.items.find((it) => it.rel.endsWith('photo.jpg')).status, 'missing');
+  assert.strictEqual(plain.dupes, null);
+  fs.rmSync(WORK, { recursive: true, force: true });
+});

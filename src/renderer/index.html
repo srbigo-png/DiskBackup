@@ -97,6 +97,7 @@
     <div class="panel-head">
       <button class="chip active" data-tf="all" data-i18n="filterAll"></button>
       <button class="chip" data-tf="only" data-i18n="onlyOnDisk"></button>
+      <button class="chip" data-tf="dupes" id="dupesChip" hidden></button>
       <span class="chip-sep" aria-hidden="true"></span>
       <span class="chip-label" id="dateLabel" data-i18n="writtenLabel"></span>
       <button class="chip active" data-td="all" data-i18n="dateAlways"></button>
@@ -141,6 +142,7 @@
     </div>
     <div class="skipped" id="lockedNote" hidden></div>
     <div class="skipped" id="skipped" hidden></div>
+    <div class="skipped dupes" id="dupes" hidden></div>
   </main>
 
   <main class="card panel waiting" id="pCompareEmpty" hidden>

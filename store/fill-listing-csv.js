@@ -1,5 +1,6 @@
 // Fills the Partner Center store listing CSV (exported with "Export listings") from store/listing.js
-// and lays out an import folder: the CSV plus images/<lang>/*.png, paths relative to the CSV.
+// and lays out an import folder: the CSV plus images/<lang>/*.png, and image paths that start with
+// the name of the uploaded folder itself (Partner Center requires it: my_folder/images/x.png).
 // Usage: node store/fill-listing-csv.js <exported.csv> <screenshots dir: <lang>/*.png> <out dir>
 const fs = require('fs');
 const p = require('path');
@@ -42,7 +43,7 @@ for (let col = 4; col < head.length; col++) {
   fs.mkdirSync(p.join(out, 'images', code), { recursive: true });
   SHOTS.forEach((f, k) => {
     fs.copyFileSync(p.join(shots, code.split('-')[0], f), p.join(out, 'images', code, f));
-    set('DesktopScreenshot' + (k + 1), col, `images/${code}/${f}`);
+    set('DesktopScreenshot' + (k + 1), col, `${p.basename(out)}/images/${code}/${f}`);
   });
 }
 fs.writeFileSync(p.join(out, p.basename(src)), '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n'), 'utf8'); // like the export: CRLF rows, no newline at the end

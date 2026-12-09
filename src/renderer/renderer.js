@@ -77,7 +77,8 @@ function fmtBytes(n) {
   return ltr(`${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`);
 }
 function fmtDate(ms) {
-  return ltr(new Date(ms).toLocaleString(L.locale, { dateStyle: 'short', timeStyle: 'short' }));
+  // first-strong isolate: Arabic dates keep their own order, numeric ones stay left to right
+  return `⁨${new Date(ms).toLocaleString(L.locale, { dateStyle: 'short', timeStyle: 'short' })}⁩`;
 }
 // Unicode left-to-right isolate, so "7.8 MB" isn't flipped inside RTL text
 function ltr(s) { return `⁦${s}⁩`; }

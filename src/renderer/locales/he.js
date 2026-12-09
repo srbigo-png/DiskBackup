@@ -68,7 +68,7 @@ I18N.he = {
   rLocked: 'מוחלף רק בגרסה המלאה',
   rBackedUp: 'גובה עכשיו',
   bytes: 'בתים',
-  files: (n) => `${N(n)} קבצים`,
+  files: (n) => (n === 1 ? 'קובץ אחד' : `${N(n)} קבצים`),
   more: (n) => `ועוד ${N(n)} פריטים בתיקייה הזו`,
   noSourceFiles: 'אין קבצים בתיקיית המקור.',
   sourceInfo: (sel, total, bytes) => `נבחרו ${N(sel)} מתוך ${N(total)} קבצים · ${B(bytes)}`,

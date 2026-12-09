@@ -13,8 +13,8 @@
 const { execFile } = require('child_process');
 const { shell } = require('electron');
 
-// TODO after creating the add-on in Partner Center: its Store ID, e.g. '9NBLGGH4R315'.
-const ADDON_STORE_ID = process.env.DISKBACKUP_ADDON_ID || '';
+// The "Full version" add-on (Durable, product ID FullVersion) in Partner Center.
+const ADDON_STORE_ID = process.env.DISKBACKUP_ADDON_ID || '9NZRFH9718TH';
 
 const available = () => process.windowsStore === true && /^[0-9A-Z]{12}$/.test(ADDON_STORE_ID);
 

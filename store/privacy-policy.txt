@@ -1,0 +1,17 @@
+מדיניות פרטיות - TopUp Backup (גיבוי משלים)
+
+האפליקציה לא אוספת, לא שומרת ולא שולחת שום מידע אישי.
+- כל העבודה נעשית במחשב שלך: סריקה, השוואה והעתקה של קבצים מהתיקייה שבחרת לדיסק שבחרת. תוכן הקבצים ושמותיהם לא יוצאים מהמחשב.
+- ההגדרות (תיקיות שסימנת שלא לגבות) ומצב הרישיון נשמרים רק במחשב שלך, בתיקיית האפליקציה בפרופיל המשתמש.
+- אין באפליקציה חשבון משתמש, פרסומות, סטטיסטיקות שימוש או מעקב.
+- החיבור היחיד החוצה הוא בדיקת הרכישה של "גרסה מלאה" מול Microsoft Store, דרך Windows. על הרכישה חלה הצהרת הפרטיות של Microsoft.
+לשאלות: בכתובת התמיכה שבדף האפליקציה בחנות.
+
+Privacy Policy - TopUp Backup
+
+The app does not collect, store or send any personal information.
+- All work happens on your computer: scanning, comparing and copying files from the folder you choose to the drive you choose. File contents and names never leave your computer.
+- Settings (folders you chose not to back up) and the license state are kept only on your computer, in the app's folder in your user profile.
+- There are no user accounts, ads, usage statistics or tracking.
+- The only outside connection is checking the "Full version" purchase with the Microsoft Store, through Windows. The Microsoft Privacy Statement applies to that purchase.
+Questions: use the support contact on the app's Store page.

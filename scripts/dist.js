@@ -19,7 +19,8 @@ if (test) {
   fs.writeFileSync(flag, 'Test build: the purchase of the full version is simulated.\n');
   args.push(
     '-c.directories.output=out/test',
-    `-c.extraResources=${path.relative(root, flag).split(path.sep).join('/')}`,
+    `-c.extraResources.from=${path.relative(root, flag).split(path.sep).join("/")}`,
+    "-c.extraResources.to=test-build.flag",
     '-c.nsis.artifactName=DiskBackup-Setup-${version}-Test.${ext}',
     '-c.portable.artifactName=DiskBackup-Portable-${version}-Test.${ext}',
   );

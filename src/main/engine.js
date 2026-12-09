@@ -42,6 +42,26 @@ function keyOf(rel) {
   return rel.split(path.sep).join('/').toLowerCase();
 }
 
+// Exclusions are keys (see keyOf) of files or folders the user unchecked.
+// A folder key excludes everything under it, so new files in an included folder are included by default.
+function isExcluded(key, excluded) {
+  if (!excluded || excluded.size === 0) return false;
+  if (excluded.has(key)) return true;
+  for (let i = key.lastIndexOf('/'); i > 0; i = key.lastIndexOf('/', i - 1)) {
+    if (excluded.has(key.slice(0, i))) return true;
+  }
+  return false;
+}
+
+/** Lists every file in the source folder (for the "files in source" tree). */
+async function listSource(source, { onFile, isCancelled } = {}) {
+  const errors = [];
+  const files = await walk(source, { onFile, isCancelled, errors });
+  const list = [...files.values()].map(({ rel, size }) => ({ rel, size }));
+  list.sort((a, b) => a.rel.localeCompare(b.rel, 'he'));
+  return { files: list, errors };
+}
+
 /**
  * סורק תיקייה ומחזיר Map של key -> { rel, size, mtimeMs }.
  * שגיאות גישה נאספות ב-errors ולא עוצרות את הסריקה.
@@ -107,7 +127,8 @@ class CancelledError extends Error {
  * כלל ההשוואה: גודל שונה = שונה. גודל ותאריך זהים = זהה.
  * גודל זהה ותאריך שונה = בודקים תוכן (SHA-256) ומחליטים לפיו.
  */
-async function compare(source, target, { onProgress, isCancelled } = {}) {
+async function compare(source, target, { onProgress, isCancelled, excluded } = {}) {
+  const excludedSet = new Set(excluded || []);
   const report = (phase, data) => onProgress && onProgress({ phase, ...data });
   const errors = [];
 
@@ -129,7 +150,11 @@ async function compare(source, target, { onProgress, isCancelled } = {}) {
 
   const items = [];
   const toHash = [];
+  const sourceFiles = [];
+  let excludedCount = 0;
   for (const [key, s] of src) {
+    sourceFiles.push({ rel: s.rel, size: s.size });
+    if (isExcluded(key, excludedSet)) { excludedCount++; continue; }
     const d = dst.get(key);
     if (!d) {
       items.push({ rel: s.rel, size: s.size, mtimeMs: s.mtimeMs, status: STATUS.MISSING, reason: 'חסר בדיסק' });
@@ -177,7 +202,8 @@ async function compare(source, target, { onProgress, isCancelled } = {}) {
   for (const key of dst.keys()) if (!src.has(key)) onlyInTarget++;
 
   items.sort((a, b) => a.rel.localeCompare(b.rel, 'he'));
-  return { source, target, items, errors, onlyInTarget, summary: summarize(items) };
+  sourceFiles.sort((a, b) => a.rel.localeCompare(b.rel, 'he'));
+  return { source, target, items, errors, onlyInTarget, excludedCount, sourceFiles, summary: summarize(items) };
 }
 
 function summarize(items) {
@@ -250,4 +276,4 @@ async function backup(source, target, items, { onProgress, isCancelled } = {}) {
   return result;
 }
 
-module.exports = { walk, compare, backup, hashFile, freeBytes, summarize, keyOf, STATUS, VERSIONS_DIR, SKIP_FILES, CancelledError };
+module.exports = { walk, listSource, isExcluded, compare, backup, hashFile, freeBytes, summarize, keyOf, STATUS, VERSIONS_DIR, SKIP_FILES, CancelledError };

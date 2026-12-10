@@ -1,6 +1,7 @@
 'use strict';
 // Builds the app icon from assets/icon-source.webp:
 // removes the dark background (flood fill from the edges), crops to the shield,
+// recolors it and draws the menorah and the ancient text (icon-art.js),
 // and writes assets/icon.png (1024) + assets/icon.ico (16..256, PNG-compressed).
 // Needs ffmpeg on PATH. Usage: npm run icon
 
@@ -10,12 +11,15 @@ const path = require('path');
 
 const ASSETS = path.join(__dirname, '..', 'assets');
 const SRC = path.join(ASSETS, 'icon-source.webp');
+const ICON = path.join(ASSETS, 'icon.png');
+const GOLD = path.join(__dirname, '..', 'work', 'icon-gold.png'); // intermediate, not in the repo
 const SIZES = [256, 128, 64, 48, 32, 24, 16];
 
 function ffmpeg(args, input) {
   return execFileSync('ffmpeg', ['-v', 'error', ...args], { input, maxBuffer: 256 * 1024 * 1024 });
 }
 
+fs.mkdirSync(path.dirname(GOLD), { recursive: true });
 const W = 1024;
 const H = 1024;
 const px = ffmpeg(['-i', SRC, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
@@ -87,9 +91,10 @@ for (let y = 0; y < side; y++) {
 }
 
 const raw = ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${side}x${side}`, '-i', '-'];
-ffmpeg([...raw, '-vf', 'scale=1024:1024:flags=lanczos', '-y', path.join(ASSETS, 'icon.png')], out);
+ffmpeg([...raw, '-vf', 'scale=1024:1024:flags=lanczos', '-y', GOLD], out);
+execFileSync(require('electron'), [path.join(__dirname, 'icon-art.js'), GOLD, ICON], { stdio: 'inherit', timeout: 120000 });
 
-const pngs = SIZES.map((s) => ffmpeg([...raw, '-vf', `scale=${s}:${s}:flags=lanczos`, '-f', 'image2pipe', '-vcodec', 'png', '-'], out));
+const pngs = SIZES.map((s) => ffmpeg(['-i', ICON, '-vf', `scale=${s}:${s}:flags=lanczos`, '-f', 'image2pipe', '-vcodec', 'png', '-']));
 
 // ICO container with PNG entries
 const header = Buffer.alloc(6 + 16 * pngs.length);
